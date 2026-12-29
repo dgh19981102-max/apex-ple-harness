@@ -110,7 +110,7 @@ FINISH_MARGIN_SEC = 180
 VERIFIER_MIN_REMAINING_SEC = 300
 VERIFIER_MIN_WORKER_TURNS = 3
 VERIFIER_MIN_TOKEN_HEADROOM = 10_000_000
-RETRY_WAITS = (5, 15, 30, 60, 120)
+RETRY_WAITS = (5, 15, 30, 60, 120, 180, 240)
 MIN_OUTPUT = 1024
 UNREAD_KEEP = 600
 CONTEXT_MARGIN = 1024
@@ -911,11 +911,12 @@ class ContainerRuntime:
     accidentally cites archived/superseded files.
     """
     recon_py = r"""
-import importlib.util as u, os, pathlib, re, shutil
+import importlib.util as u, json, os, pathlib, re, shutil
 
 ARCHIVE_RE = re.compile(r'(90_archive|/archive/|superseded|obsolete|rev0\b|_old\b|deprecated)', re.I)
-roots = [p for p in [pathlib.Path('/app/files'), pathlib.Path('/filesystem'), pathlib.Path('/app')] if p.exists()]
+roots = [p for p in [pathlib.Path('/app/files'), pathlib.Path('/app/output'), pathlib.Path('/filesystem'), pathlib.Path('/app')] if p.exists()]
 seen = set()
+init_snap = {}
 active_files, archived_files, lib_files = [], [], []
 for root in roots:
     for p in sorted(root.rglob('*')):
@@ -926,12 +927,21 @@ for root in roots:
             continue
         seen.add(rp)
         sp = str(p)
+        try:
+            st = p.stat()
+            init_snap[sp] = [st.st_size, st.st_mtime_ns]
+        except OSError:
+            pass
         if '/library/' in sp.lower():
             lib_files.append(p)
         elif ARCHIVE_RE.search(sp):
             archived_files.append(p)
         else:
             active_files.append(p)
+try:
+    pathlib.Path('/tmp/apex_initial_files.json').write_text(json.dumps(init_snap), encoding='utf-8')
+except Exception:
+    pass
 
 def quick_meta(p: pathlib.Path) -> str:
     sz = p.stat().st_size
@@ -1198,6 +1208,143 @@ if active_doc_tokens:
       await self.session.log(f"preflight probe skipped: {exc}")
       return ""
 
+  async def snapshot_deliverables(self, label: str = "preflight") -> None:
+    """Backs up current deliverables & integrity metadata before a fix round."""
+    snap_py = r"""
+import json, pathlib, shutil, zipfile
+dst = pathlib.Path('/tmp/apex_prefix_backup')
+if dst.exists():
+    shutil.rmtree(dst, ignore_errors=True)
+dst.mkdir(parents=True, exist_ok=True)
+init_path = pathlib.Path('/tmp/apex_initial_files.json')
+init_snap = json.loads(init_path.read_text(encoding='utf-8')) if init_path.exists() else {}
+roots = [p for p in [pathlib.Path('/app/output'), pathlib.Path('/app/files'), pathlib.Path('/filesystem')] if p.exists()]
+DELIV_EXT = {'.zip', '.xlsx', '.xls', '.docx', '.pdf', '.csv', '.json', '.ifc', '.dxf', '.md', '.txt', '.html', '.pptx', '.png', '.svg'}
+manifest = {}
+for r in roots:
+    for p in r.rglob('*'):
+        if not p.is_file() or p.name == '.keep' or p.name.startswith('.'):
+            continue
+        sp = str(p)
+        st = p.stat()
+        if st.st_size == 0 or st.st_size > 50_000_000:
+            continue
+        in_deliv_dir = any(seg in sp.lower() for seg in ('/output/', '/submission/', 'submission.zip', 'model.ifc', 'solution.py'))
+        changed = (sp not in init_snap) or (init_snap[sp] != [st.st_size, st.st_mtime_ns])
+        if not (in_deliv_dir or (changed and p.suffix.lower() in DELIV_EXT)):
+            continue
+        rel = sp.lstrip('/')
+        target = dst / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, target)
+        meta = {'size': st.st_size, 'ext': p.suffix.lower(), 'zip_count': None}
+        if p.suffix.lower() == '.zip':
+            try:
+                with zipfile.ZipFile(p) as zf:
+                    if zf.testzip() is None:
+                        meta['zip_count'] = len(zf.namelist())
+            except Exception:
+                pass
+        manifest[sp] = meta
+pathlib.Path('/tmp/apex_prefix_manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+print(f'snapshot_copied={len(manifest)}')
+"""
+    try:
+      res = await self.session.exec(
+          f"python3 - <<'APEX_SNAP_EOF'\n{snap_py}\nAPEX_SNAP_EOF", 25
+      )
+      await self.session.log(f"[{label}] {(res.get('output') or '').strip()}")
+    except Exception as exc:
+      await self.session.log(f"[{label}] snapshot skipped: {exc}")
+
+  async def verify_or_restore_deliverables(self, label: str = "post-fix") -> None:
+    """Restores any deliverable that became missing, empty, or corrupt during a fix round."""
+    check_py = r"""
+import json, pathlib, shutil, zipfile
+mpath = pathlib.Path('/tmp/apex_prefix_manifest.json')
+broot = pathlib.Path('/tmp/apex_prefix_backup')
+if not mpath.exists() or not broot.exists():
+    print('restore_check=no_snapshot')
+    raise SystemExit(0)
+manifest = json.loads(mpath.read_text(encoding='utf-8'))
+restored = []
+for sp, meta in manifest.items():
+    p = pathlib.Path(sp)
+    bak = broot / sp.lstrip('/')
+    if not bak.exists():
+        continue
+    broken = False
+    if not p.exists() or p.stat().st_size == 0:
+        broken = True
+    elif meta.get('ext') == '.zip' and meta.get('zip_count'):
+        try:
+            with zipfile.ZipFile(p) as zf:
+                if zf.testzip() is not None or len(zf.namelist()) == 0:
+                    broken = True
+        except Exception:
+            broken = True
+    elif meta.get('ext') == '.json':
+        try:
+            json.loads(p.read_text(encoding='utf-8'))
+        except Exception:
+            broken = True
+    elif meta.get('ext') == '.xlsx':
+        try:
+            import openpyxl
+            wb = openpyxl.load_workbook(p, read_only=True)
+            wb.close()
+        except Exception:
+            broken = True
+    if broken:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(bak, p)
+        restored.append(sp)
+print(f'checked={len(manifest)} restored={len(restored)} files={restored[:5]}')
+"""
+    try:
+      res = await self.session.exec(
+          f"python3 - <<'APEX_RESTORE_EOF'\n{check_py}\nAPEX_RESTORE_EOF", 25
+      )
+      await self.session.log(f"[{label}] {(res.get('output') or '').strip()}")
+    except Exception as exc:
+      await self.session.log(f"[{label}] restore check skipped: {exc}")
+
+  async def has_deliverable_files(self) -> bool:
+    """Zero-token check for whether any deliverable exists or was newly written/modified."""
+    chk_py = r"""
+import json, pathlib
+init_path = pathlib.Path('/tmp/apex_initial_files.json')
+init_snap = json.loads(init_path.read_text(encoding='utf-8')) if init_path.exists() else {}
+roots = [p for p in [pathlib.Path('/app/output'), pathlib.Path('/app/files'), pathlib.Path('/filesystem')] if p.exists()]
+DELIV_EXT = {'.zip', '.xlsx', '.xls', '.docx', '.pdf', '.csv', '.json', '.ifc', '.dxf', '.md', '.txt', '.html', '.pptx', '.png', '.svg'}
+found = 0
+for r in roots:
+    for p in r.rglob('*'):
+        if not p.is_file() or p.name == '.keep' or p.name.startswith('.'):
+            continue
+        st = p.stat()
+        if st.st_size == 0:
+            continue
+        sp = str(p)
+        low = sp.lower()
+        if any(seg in low for seg in ('/output/', '/submission/', 'submission.zip', 'model.ifc', 'solution.py')):
+            found += 1
+            break
+        changed = (sp not in init_snap) or (init_snap[sp] != [st.st_size, st.st_mtime_ns])
+        if changed and p.suffix.lower() in DELIV_EXT:
+            found += 1
+            break
+    if found:
+        break
+print(found)
+"""
+    try:
+      res = await self.session.exec(
+          f"python3 - <<'APEX_CHK_EOF'\n{chk_py}\nAPEX_CHK_EOF", 15
+      )
+      return int((res.get("output") or "0").strip().splitlines()[-1]) > 0
+    except Exception:
+      return True
   def path(self, path: str) -> str:
     return (
         path
@@ -1551,29 +1698,45 @@ class ConversationLoop:
               ),
           })
           continue
-        # Guard against premature "Let me fix this now" text-only replies!
+        # Guard against premature "Let me fix this now" or zero-deliverable early exits!
         looks_unfinished = (
             bool(text)
             and len(text) < 600
             and bool(UNFINISHED_INTENT_RE.search(text))
         )
+        missing_output_early = False
+        if (
+            not self.read_only
+            and not require_tool_action
+            and max_turns >= 60
+            and phase_turns < int(max_turns * 0.7)
+            and nudges < 2
+            and not self.runtime.mcp
+            and not await self.runtime.has_deliverable_files()
+        ):
+          missing_output_early = True
         if (
             (require_tool_action and not did_tool_this_phase and nudges < 2)
             or (not self.read_only and looks_unfinished and nudges < 2)
+            or missing_output_early
         ):
           nudges += 1
           self.escalate_next = True
+          reason = (
+              "no deliverables on disk yet"
+              if missing_output_early
+              else "premature intent-only reply"
+          )
           await self.session.log(
-              f"[{self.role_name}] blocked premature intent-only reply; prompting tool execution"
+              f"[{self.role_name}] blocked early exit ({reason}); prompting tool execution"
           )
           self.messages.append({
               "role": "user",
               "content": (
-                  "You replied with intent text without calling tools. Execute"
-                  " the actual fixes and verification commands NOW using your"
-                  " tools (`bash`/`edit_file`/`write_file`), and only reply"
-                  " without tools after every deliverable is updated and"
-                  " verified on disk."
+                  "No required deliverable files exist in output/submission on"
+                  " disk yet (or you replied with intent text without calling"
+                  " tools). Do NOT stop yet — continue building, verifying, and"
+                  " writing ALL required deliverables NOW using your tools."
               ),
           })
           continue
@@ -2322,6 +2485,9 @@ class ApexAgent:
         ):
           break
 
+        # Snapshot deliverables before fix round for monotonic non-regression
+        await self.runtime.snapshot_deliverables(f"pre-fix-{rnd}")
+
         # Feed actionable defects back to worker at escalated high effort
         # require_tool_action=True prevents text-only "I will fix it" early exits!
         worker.escalate_next = True
@@ -2330,10 +2496,13 @@ class ApexAgent:
             "content": (
                 f"## Independent QA Audit — Round {rnd} Defects\n"
                 f"{verdict}\n\n"
-                "Fix EVERY verified defect above using your tools (`bash`/"
-                "`edit_file`/`write_file`), rebuild any affected archives or"
-                " deliverables, re-verify them with Python, and ONLY THEN reply"
-                " without tools with your complete updated final summary."
+                "A backup of your pre-fix deliverables was saved to"
+                " `/tmp/apex_prefix_backup/`. Fix EVERY verified defect above"
+                " using your tools (`bash`/`edit_file`/`write_file`), re-run"
+                " your atomic build script so all archives/files are fresh and"
+                " valid (never leave partial/broken outputs on disk), re-verify"
+                " with Python, and ONLY THEN reply without tools with your"
+                " complete updated final summary."
             ),
         })
         new_summary = await worker.execute_turn_loop(
@@ -2341,6 +2510,7 @@ class ApexAgent:
             max_turns=FIX_MAX_TURNS,
             require_tool_action=True,
         )
+        await self.runtime.verify_or_restore_deliverables(f"post-fix-{rnd}")
         if new_summary and not UNFINISHED_INTENT_RE.search(new_summary):
           summary = new_summary
 
