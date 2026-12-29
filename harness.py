@@ -227,28 +227,32 @@ WORKER_SYSTEM = """You are a principal licensed professional engineer (PE) execu
 inside an isolated Linux container (working directory: {workdir}; no internet access).{mcp}
 
 Core Engineering Protocol (G=1 First, Then Optimize O', Strictly Pareto-Efficient):
-1. **Exhaustive Active Corpus Sweep (Zero Skipped Specs)**: A zero-token pre-flight manifest (`/tmp/apex_corpus_digest.md`) \
-has already indexed EVERY project file and flagged likely ARCHIVED / SUPERSEDED documents. Before designing, read \
-`/tmp/apex_corpus_digest.md` and run ONE batch Python script to dump/inspect the full text/tables of EVERY active \
-(non-archived) project document—including admin transmittals, AHJ letters, peer review comments, schedules, vendor \
-catalogues, site surveys, and templates. NEVER cite archived/superseded/other-building files as active governing rules.
+1. **Exhaustive Active Corpus Sweep (Zero Skipped Specs)**: Zero-token pre-flight scripts have already written:
+   - `/tmp/apex_corpus_digest.md` (full inventory separating ACTIVE vs `[ARCHIVED]` / superseded files)
+   - `/tmp/apex_active_texts/` (extracted text/tables of all small/medium active PDF/DOCX/XLSX/TXT/CSV files)
+   - `/tmp/apex_templates_schema.txt` (exact column headers, sheet names, formulas, and JSON keys of all templates)
+   Before designing, read these pre-extracted files in 1-2 batch steps so you inspect **100% of active governing documents** \
+(including transmittals, AHJ letters, peer review comments, schedules, vendor tables, and templates) with ZERO skipped \
+files. NEVER cite `[ARCHIVED]` / superseded / other-building files as active governing rules.
 2. **100% Hard-Constraint & Register Traceability (`G=1` Gate)**: Missing even ONE binding requirement in your design OR \
-in a required Constraint Register causes `G=0` (register forfeit) and caps the score. Build a complete \
-`/tmp/requirements_ledger.json` mapping EVERY active document's binding numerical/code/procurement/format constraints \
-(target 100% recall, 0% archived-doc citations), and verify every single row is both registered and satisfied.
-3. **Batch Code-Verified Physics & Objective Optimization (`O'`)**: Never calculate by hand and avoid dozens of tiny \
-one-line shell calls—combine file extraction, physics simulation, code checking, and optimization into clean reusable \
-Python scripts. Once ALL hard constraints pass (`G=1`), programmatically optimize the objective (cost, weight, zoning, \
-routing, sizing) rather than stopping at an over-conservative uniform solution.
-4. **Single Atomic Build Script (`build_deliverables.py`)**: Generate ALL final deliverables (XLSX with recalculated \
-values and zero `#REF!/#DIV/0!/#VALUE!/#NAME?/#N/A`, DOCX, PDF, JSON, DXF/IFC, and any required `submission.zip` with \
-exact internal paths) from ONE atomic Python build script. Whenever you change ANY parameter or fix ANY bug, re-run \
-the full atomic build script so the final archive is NEVER stale.
-5. **Visual & Cross-File Verification**: When drawings/PDFs/plots matter, render to PNG and inspect with `view_image`. \
-Before finishing, run ONE verification script confirming all deliverable paths, zero stale archives, zero archived-doc \
-citations, zero Excel errors, and 100% cross-file numerical consistency.
-6. **Final Answer**: When all deliverables are verified on disk, reply WITHOUT calling a tool: list every deliverable \
-path, key verified numerical results with units, `G=1` compliance highlights, and optimization results."""
+in a required Constraint Register causes `G=0` (register forfeit) and caps score. Build `/tmp/requirements_ledger.json` \
+enumerating EVERY binding requirement across EVERY active document (target 100% recall, 0% archived citations), verify \
+every single item is both registered (matching exact template schema) and numerically satisfied.
+3. **MCP World-App Completeness (When MCP Servers Present)**: Check ALL available MCP services (emails/threads/attachments, \
+issue/case trackers, documents, spreadsheets, drawings) for late-arriving revisions, constraints, or instructions. If the \
+task asks to close a case, open a work package, update a tracker, or send a reply, execute those MCP write/update actions \
+explicitly and confirm their persisted state.
+4. **Batch Code-Verified Physics & Objective Optimization (`O'`)**: Never calculate by hand and avoid dozens of tiny \
+one-line shell calls—combine parsing, physics simulation, code checks, and optimization into clean reusable Python scripts. \
+Once ALL hard constraints pass (`G=1`), programmatically optimize the objective (cost, zoning, sizing, routing) instead of \
+stopping at an over-conservative uniform baseline.
+5. **Single Atomic Build Script (`build_deliverables.py`) & Recalculated XLSX**: Generate ALL final deliverables from ONE \
+atomic script so re-running it after any fix updates every file and archive cleanly (never a stale ZIP). For `.xlsx` \
+deliverables containing formulas, ensure cached values are populated (recalculate via LibreOffice headless or write verified \
+numeric values where templates expect evaluated cells, with ZERO `#REF!/#DIV/0!/#VALUE!/#NAME?/#N/A`).
+6. **Final Answer**: When all deliverables are verified on disk (and any visual drawings/plots checked via `view_image` if \
+helpful), reply WITHOUT calling a tool: list every deliverable path, exact verified numerical results with units, \
+explicit `G=1` & governing-code basis, and clear decisions/actions taken. This summary is graded alongside your files."""
 
 VERIFIER_SYSTEM = """You are an independent QA/QC Principal Engineer auditing another engineer's completed deliverables \
 in a Linux container (working directory: {workdir}; no internet access). Do NOT modify any project deliverables.{mcp}
@@ -977,14 +981,89 @@ digest.append(f"\n## TOOLCHAIN\n- Python pkgs: {installed}\n- CLI tools: {cli}")
 
 out_text = "\n".join(digest)
 pathlib.Path('/tmp/apex_corpus_digest.md').write_text(out_text, encoding='utf-8')
+
+# Zero-token full text extraction of small/medium active docs (<400KB) & template schemas
+out_dir = pathlib.Path('/tmp/apex_active_texts')
+out_dir.mkdir(exist_ok=True)
+extracted_idx = []
+tmpl_lines = ["# APEX-PLE Template Schemas"]
+
+def extract_full(p: pathlib.Path) -> str:
+    ext = p.suffix.lower()
+    if ext in ('.txt', '.md', '.csv', '.json', '.yaml', '.yml', '.xml', '.py'):
+        return p.read_text(encoding='utf-8', errors='ignore')
+    if ext == '.pdf':
+        try:
+            import pypdf
+            rd = pypdf.PdfReader(str(p))
+            return "\n\n".join(f"[Page {i+1}]\n{(pg.extract_text() or '')}" for i, pg in enumerate(rd.pages[:25]))
+        except Exception:
+            try:
+                import fitz
+                doc = fitz.open(str(p))
+                return "\n\n".join(f"[Page {i+1}]\n{doc[i].get_text()}" for i in range(min(25, doc.page_count)))
+            except Exception:
+                return ""
+    if ext == '.docx':
+        try:
+            import docx
+            d = docx.Document(str(p))
+            parts = [par.text for par in d.paragraphs if par.text.strip()]
+            for ti, tb in enumerate(d.tables[:20]):
+                rows = [" | ".join(c.text.strip().replace('\n', ' ') for c in r.cells) for r in tb.rows[:60]]
+                parts.append(f"[Table {ti+1}]\n" + "\n".join(rows))
+            return "\n".join(parts)
+        except Exception:
+            return ""
+    if ext == '.xlsx':
+        try:
+            import openpyxl
+            wb_val = openpyxl.load_workbook(p, read_only=True, data_only=True)
+            parts = []
+            for name in wb_val.sheetnames:
+                ws = wb_val[name]
+                rows = []
+                for ri, row in enumerate(ws.iter_rows(values_only=True), 1):
+                    if ri > 120:
+                        rows.append("... (truncated >120 rows)")
+                        break
+                    if any(v is not None and str(v).strip() for v in row):
+                        rows.append(f"R{ri}: " + " | ".join("" if v is None else str(v)[:80] for v in row[:20]))
+                parts.append(f"[Sheet: {name}]\n" + "\n".join(rows))
+            wb_val.close()
+            return "\n\n".join(parts)
+        except Exception:
+            return ""
+    return ""
+
+for idx, p in enumerate(active_files[:80], 1):
+    sz = p.stat().st_size
+    if sz > 600_000 or p.suffix.lower() in ('.ifc', '.dxf', '.png', '.jpg', '.jpeg', '.zip', '.dwg'):
+        continue
+    try:
+        txt = extract_full(p).strip()
+        if txt:
+            safe = re.sub(r'[^A-Za-z0-9_.-]+', '_', p.name)[:60]
+            dst = out_dir / f"{idx:02d}_{safe}.txt"
+            dst.write_text(f"SOURCE: {p}\n{'='*60}\n{txt[:35000]}\n", encoding='utf-8')
+            extracted_idx.append(f"{dst} <- {p.name} ({len(txt)} chars)")
+            if '/templates/' in str(p).lower() or 'template' in p.name.lower():
+                tmpl_lines.append(f"\n## TEMPLATE: {p}\n{txt[:4500]}")
+    except Exception:
+        pass
+
+pathlib.Path('/tmp/apex_templates_schema.txt').write_text("\n".join(tmpl_lines), encoding='utf-8')
 print(out_text)
+print(f"\n## PRE-EXTRACTED ACTIVE TEXTS ({len(extracted_idx)} files in /tmp/apex_active_texts/, templates in /tmp/apex_templates_schema.txt):")
+for line in extracted_idx[:50]:
+    print("- " + line)
 """
     try:
       res = await self.session.exec(
-          f"python3 - <<'APEX_RECON_EOF'\n{recon_py}\nAPEX_RECON_EOF", 30
+          f"python3 - <<'APEX_RECON_EOF'\n{recon_py}\nAPEX_RECON_EOF", 45
       )
       out = (res.get("output") or "").strip()
-      return clip(out, 8500)
+      return clip(out, 10000)
     except Exception as exc:
       await self.session.log(f"recon skipped: {exc}")
       return ""
@@ -1041,29 +1120,34 @@ for p in outputs:
 if stale_alerts:
     print('=== STALE BUILD ALERTS ===', stale_alerts)
 
-# Scan generated XLSX/CSV/JSON/MD for formula errors and accidental archived-doc citations
-xlsx_errs, arch_leaks = [], []
+# Scan generated XLSX/CSV/JSON/MD for formula errors, uncached formula None values, and archived-doc citations
+xlsx_errs, uncached_formulas, arch_leaks = [], [], []
 check_tokens = sorted(t for t in archive_tokens if len(t) >= 6)[:30]
 try:
     import openpyxl
     for p in outputs:
         if p.suffix.lower() == '.xlsx':
             try:
-                wb = openpyxl.load_workbook(p, data_only=True)
-                for ws in wb.worksheets:
-                    rows = list(ws.iter_rows(values_only=True))
-                    non_empty = sum(1 for row in rows if any(c is not None and str(c).strip() for c in row))
-                    if 'register' in p.name.lower() or 'constraint' in ws.title.lower():
-                        print(f'  [REGISTER] {p.name}::{ws.title} non_empty_rows={non_empty}')
-                    for row in rows:
-                        for v in row:
-                            if isinstance(v, str):
-                                if v.startswith('#') and any(t in v for t in ('#REF!','#DIV/0!','#VALUE!','#NAME?','#N/A','#NUM!')):
-                                    xlsx_errs.append((p.name, ws.title, v))
+                wb_v = openpyxl.load_workbook(p, data_only=True)
+                wb_f = openpyxl.load_workbook(p, data_only=False)
+                for name in wb_v.sheetnames:
+                    ws_v, ws_f = wb_v[name], wb_f[name]
+                    rows_v = list(ws_v.iter_rows(values_only=True))
+                    rows_f = list(ws_f.iter_rows(values_only=True))
+                    non_empty = sum(1 for row in rows_v if any(c is not None and str(c).strip() for c in row))
+                    if 'register' in p.name.lower() or 'constraint' in name.lower():
+                        print(f'  [REGISTER] {p.name}::{name} non_empty_rows={non_empty}')
+                    for ri, (rv, rf) in enumerate(zip(rows_v, rows_f), 1):
+                        for ci, (vv, vf) in enumerate(zip(rv, rf), 1):
+                            if isinstance(vf, str) and vf.startswith('=') and vv is None:
+                                uncached_formulas.append((p.name, name, f"R{ri}C{ci}", vf[:40]))
+                            if isinstance(vv, str):
+                                if vv.startswith('#') and any(t in vv for t in ('#REF!','#DIV/0!','#VALUE!','#NAME?','#N/A','#NUM!')):
+                                    xlsx_errs.append((p.name, name, vv))
                                 for tok in check_tokens:
-                                    if tok in v:
-                                        arch_leaks.append((p.name, ws.title, tok))
-                wb.close()
+                                    if tok in vv:
+                                        arch_leaks.append((p.name, name, tok))
+                wb_v.close(); wb_f.close()
             except Exception as e:
                 xlsx_errs.append((p.name, 'LOAD', str(e)))
 except Exception:
@@ -1076,6 +1160,7 @@ for p in outputs:
                 arch_leaks.append((p.name, 'text', tok))
 
 print('=== XLSX FORMULA ERRORS ===', 'CLEAN' if not xlsx_errs else xlsx_errs[:20])
+print('=== UNCACHED XLSX FORMULAS (data_only=None!) ===', 'CLEAN' if not uncached_formulas else f"{len(uncached_formulas)} cells, sample={uncached_formulas[:10]}")
 print('=== ARCHIVED-DOC CITATION CHECK ===', 'CLEAN' if not arch_leaks else sorted(set(arch_leaks))[:20])
 """
     try:
