@@ -88,9 +88,9 @@ MAX_OUTPUT_TOKENS = int(os.environ.get("APEX_MAX_OUTPUT_TOKENS", "32000"))
 COMPACT_AT_TOKENS = int(os.environ.get("APEX_COMPACT_AT_TOKENS", "100000"))
 TOKEN_SOFT_CAP = int(os.environ.get("APEX_TOKEN_SOFT_CAP", "55000000"))
 TOKEN_HARD_CAP = int(os.environ.get("APEX_TOKEN_HARD_CAP", "80000000"))
-WORKER_MAX_TURNS = int(os.environ.get("APEX_WORKER_MAX_TURNS", "110"))
-VERIFIER_MAX_TURNS = int(os.environ.get("APEX_VERIFIER_MAX_TURNS", "14"))
-FIX_MAX_TURNS = int(os.environ.get("APEX_FIX_MAX_TURNS", "30"))
+WORKER_MAX_TURNS = int(os.environ.get("APEX_WORKER_MAX_TURNS", "140"))
+VERIFIER_MAX_TURNS = int(os.environ.get("APEX_VERIFIER_MAX_TURNS", "16"))
+FIX_MAX_TURNS = int(os.environ.get("APEX_FIX_MAX_TURNS", "35"))
 ENABLE_VERIFIER = os.environ.get("APEX_ENABLE_VERIFIER", "1") == "1"
 MAX_FIX_ROUNDS = int(os.environ.get("APEX_MAX_FIX_ROUNDS", "1"))
 ENABLE_VISION = os.environ.get("APEX_ENABLE_VISION", "1") == "1"
@@ -234,10 +234,13 @@ Core Engineering Protocol (G=1 First, Then Optimize O', Strictly Pareto-Efficien
    Before designing, read these pre-extracted files in 1-2 batch steps so you inspect **100% of active governing documents** \
 (including transmittals, AHJ letters, peer review comments, schedules, vendor tables, and templates) with ZERO skipped \
 files. NEVER cite `[ARCHIVED]` / superseded / other-building files as active governing rules.
-2. **100% Hard-Constraint & Register Traceability (`G=1` Gate)**: Missing even ONE binding requirement in your design OR \
-in a required Constraint Register causes `G=0` (register forfeit) and caps score. Build `/tmp/requirements_ledger.json` \
-enumerating EVERY binding requirement across EVERY active document (target 100% recall, 0% archived citations), verify \
-every single item is both registered (matching exact template schema) and numerically satisfied.
+2. **100% Atomic Hard-Constraint & Register Traceability (`G=1` Gate)**: Missing even ONE binding requirement in your \
+design OR in a required Constraint Register causes `G=0` (register forfeit) and caps score. Do NOT collapse multiple \
+requirements into vague high-level summary rows—decompose EVERY distinct numerical limit, code clause, material/vendor \
+restriction, geometry/clearance rule, schedule/cost cap, and conflict resolution from EVERY active document into its \
+own **atomic row** (one binding clause per row, citing exact active source doc & section; full projects typically have \
+50–120+ atomic rows, 0 citations to `[ARCHIVED]` docs). Build `/tmp/requirements_ledger.json` first and verify 100% \
+active-document coverage and exact template schema compliance.
 3. **MCP World-App Completeness (When MCP Servers Present)**: Check ALL available MCP services (emails/threads/attachments, \
 issue/case trackers, documents, spreadsheets, drawings) for late-arriving revisions, constraints, or instructions. If the \
 task asks to close a case, open a work package, update a tracker, or send a reply, execute those MCP write/update actions \
@@ -261,9 +264,10 @@ Your sole mission is to catch score-killing defects (`G=0` failures, missing reg
 and numerical/format mismatches) BEFORE final submission:
 1. **Deliverable & Format Integrity**: Confirm every required file exists at its exact path, ZIP internal layout matches \
 the spec, JSON/CSV/DXF/IFC/DOCX/PDF parse cleanly, and XLSX sheets have ZERO formula errors (`#REF!/#DIV/0!/#VALUE!`).
-2. **Document Authority & Constraint Register Audit**: Check that NO archived/superseded/wrong-building document was cited \
-as governing, and verify that EVERY governing requirement in the active specs/criteria/transmittals appears in the \
-constraint register (if required) and is numerically satisfied.
+2. **Document Authority, Atomic Granularity & Active-Doc Coverage Audit**: Inspect the pre-flight scan's `ARCHIVED-DOC \
+CITATION CHECK` and `ACTIVE DOCS NOT CITED IN DELIVERABLES` list. Verify ZERO archived/superseded documents are cited as \
+governing, and check every uncited active project file to catch missed binding constraints or overly coarse register rows \
+that collapsed multiple distinct rules into one summary row.
 3. **Independent Hard-Constraint Re-Computation (`G=1`)**: Write one or two concise batch Python scripts to independently \
 recompute governing capacities, deflections, clearances/clashes, load paths, anchorage/tie-downs, voltage drops, costs, \
 and cross-file numerical agreement (templates, memos, drawings, JSON, summary).
@@ -1120,8 +1124,23 @@ for p in outputs:
 if stale_alerts:
     print('=== STALE BUILD ALERTS ===', stale_alerts)
 
-# Scan generated XLSX/CSV/JSON/MD for formula errors, uncached formula None values, and archived-doc citations
+# Collect active project document stems to audit zero-citation coverage gaps
+active_doc_tokens = []
+for r in roots:
+    for p in sorted(r.rglob('*')):
+        if not p.is_file() or p.name == '.keep' or p.name.startswith('.'):
+            continue
+        sp = str(p)
+        low = sp.lower()
+        if '/library/' in low or '/output/' in low or '/submission/' in low or '/templates/' in low or ARCHIVE_RE.search(sp):
+            continue
+        if p.suffix.lower() in ('.pdf', '.docx', '.xlsx', '.csv', '.txt', '.md'):
+            m = re.match(r'^([A-Z]{2,6}[-_][A-Z0-9]{1,8}(?:[-_][A-Z0-9]{1,6})?)', p.stem)
+            active_doc_tokens.append((p.name, m.group(1) if m else p.stem[:24]))
+
+# Scan generated XLSX/CSV/JSON/MD for formula errors, uncached formula None values, archived-doc citations, and active-doc coverage
 xlsx_errs, uncached_formulas, arch_leaks = [], [], []
+corpus_blob = []
 check_tokens = sorted(t for t in archive_tokens if len(t) >= 6)[:30]
 try:
     import openpyxl
@@ -1142,6 +1161,7 @@ try:
                             if isinstance(vf, str) and vf.startswith('=') and vv is None:
                                 uncached_formulas.append((p.name, name, f"R{ri}C{ci}", vf[:40]))
                             if isinstance(vv, str):
+                                corpus_blob.append(vv)
                                 if vv.startswith('#') and any(t in vv for t in ('#REF!','#DIV/0!','#VALUE!','#NAME?','#N/A','#NUM!')):
                                     xlsx_errs.append((p.name, name, vv))
                                 for tok in check_tokens:
@@ -1153,15 +1173,21 @@ try:
 except Exception:
     pass
 for p in outputs:
-    if p.suffix.lower() in ('.csv', '.json', '.md') and p.stat().st_size < 2_000_000:
+    if p.suffix.lower() in ('.csv', '.json', '.md', '.txt') and p.stat().st_size < 2_000_000:
         txt = p.read_text(encoding='utf-8', errors='ignore')
+        corpus_blob.append(txt)
         for tok in check_tokens:
             if tok in txt:
                 arch_leaks.append((p.name, 'text', tok))
 
+joined_blob = "\n".join(corpus_blob)
+uncited_active = [fname for fname, tok in active_doc_tokens if tok not in joined_blob and fname not in joined_blob][:25]
+
 print('=== XLSX FORMULA ERRORS ===', 'CLEAN' if not xlsx_errs else xlsx_errs[:20])
 print('=== UNCACHED XLSX FORMULAS (data_only=None!) ===', 'CLEAN' if not uncached_formulas else f"{len(uncached_formulas)} cells, sample={uncached_formulas[:10]}")
 print('=== ARCHIVED-DOC CITATION CHECK ===', 'CLEAN' if not arch_leaks else sorted(set(arch_leaks))[:20])
+if active_doc_tokens:
+    print(f'=== ACTIVE DOCS NOT CITED IN DELIVERABLES ({len(uncited_active)}/{len(active_doc_tokens)}) ===', uncited_active)
 """
     try:
       res = await self.session.exec(
