@@ -47,6 +47,8 @@ import json
 import os
 import posixpath
 import re
+import sys
+import time
 import types
 from typing import Any
 
@@ -89,6 +91,8 @@ TOKEN_HARD_CAP = int(os.environ.get("APEX_TOKEN_HARD_CAP", "85000000"))
 ENABLE_VERIFIER = os.environ.get("APEX_ENABLE_VERIFIER", "1") == "1"
 MAX_FIX_ROUNDS = int(os.environ.get("APEX_MAX_FIX_ROUNDS", "2"))
 ENABLE_VISION = os.environ.get("APEX_ENABLE_VISION", "1") == "1"
+STREAM_TTFT_SEC = int(os.environ.get("APEX_STREAM_TTFT_SEC", "420"))
+STREAM_IDLE_SEC = int(os.environ.get("APEX_STREAM_IDLE_SEC", "90"))
 
 REQ_HIGH_EFFORT = os.environ.get("APEX_HIGH_EFFORT", "xhigh").strip().lower()
 REQ_WORK_EFFORT = os.environ.get("APEX_WORK_EFFORT", "medium").strip().lower()
@@ -1182,7 +1186,9 @@ class ConversationLoop:
             reserve_sec,
         )
       try:
+        t_call = time.monotonic()
         reply = await self.complete(reserve=reserve_sec, head=head)
+        dt_call = time.monotonic() - t_call
       except OutOfTime:
         return await self.finish(
             "Time is almost up and model retries exhausted.", reserve_sec
@@ -1192,6 +1198,13 @@ class ConversationLoop:
 
       self.turns += 1
       self.escalate_next = False
+      call_names = [c["name"] for c in reply.calls.values()]
+      print(
+          f"[apex-ple][{self.role_name}] turn={self.turns} dt={dt_call:.1f}s "
+          f"finish={reply.finish} calls={call_names[:6]} {self.ledger.status_tag()}",
+          file=sys.stderr,
+          flush=True,
+      )
       arguments = [parse_arguments(c) for c in reply.calls.values()]
       if reply.text or reply.calls:
         self.messages.append(reply.message())
@@ -1523,31 +1536,57 @@ class ConversationLoop:
       if self.responses:
         await self.respond(reply, messages, tool_choice, effort_kw)
         return
-      stream = await client.chat.completions.create(
-          model=MODEL,
-          messages=marked(messages),
-          tools=self.tools,
-          tool_choice=tool_choice,
-          stream=True,
-          stream_options={"include_usage": True},
-          **effort_kw,
-          **{self.token_limit: self.max_output},
+      stream = await asyncio.wait_for(
+          client.chat.completions.create(
+              model=MODEL,
+              messages=marked(messages),
+              tools=self.tools,
+              tool_choice=tool_choice,
+              stream=True,
+              stream_options={"include_usage": True},
+              **effort_kw,
+              **{self.token_limit: self.max_output},
+          ),
+          timeout=STREAM_TTFT_SEC,
       )
-      async for chunk in stream:
-        reply.usage = chunk.usage or reply.usage
-        if not chunk.choices:
-          continue
-        delta = chunk.choices[0].delta
-        reply.finish = chunk.choices[0].finish_reason or reply.finish
-        reply.text += delta.content or ""
-        reply.reasoning += (
-            getattr(delta, "reasoning_content", None)
-            or getattr(delta, "reasoning", None)
-            or ""
-        )
-        reply.extra = merged(reply.extra, extra_fields(delta, DELTA_FIELDS))
-        for part in delta.tool_calls or []:
-          reply.add_call(part)
+      aiter = stream.__aiter__()
+      got_chunk = False
+      try:
+        while True:
+          chunk_wait = STREAM_IDLE_SEC if got_chunk else STREAM_TTFT_SEC
+          try:
+            chunk = await asyncio.wait_for(aiter.__anext__(), timeout=chunk_wait)
+          except StopAsyncIteration:
+            break
+          except asyncio.TimeoutError:
+            stage = "inter-chunk" if got_chunk else "TTFT"
+            raise StreamCut(
+                f"stream idle watchdog tripped ({stage} > {chunk_wait}s)"
+            ) from None
+          got_chunk = True
+          reply.usage = chunk.usage or reply.usage
+          if not chunk.choices:
+            continue
+          delta = chunk.choices[0].delta
+          reply.finish = chunk.choices[0].finish_reason or reply.finish
+          reply.text += delta.content or ""
+          reply.reasoning += (
+              getattr(delta, "reasoning_content", None)
+              or getattr(delta, "reasoning", None)
+              or ""
+          )
+          reply.extra = merged(reply.extra, extra_fields(delta, DELTA_FIELDS))
+          for part in delta.tool_calls or []:
+            reply.add_call(part)
+      finally:
+        close_fn = getattr(stream, "close", None)
+        if callable(close_fn):
+          try:
+            res = close_fn()
+            if asyncio.iscoroutine(res):
+              await res
+          except Exception:
+            pass
 
     timeout = None if left is None else max(1.0, left - reserve)
     try:
@@ -1585,54 +1624,80 @@ class ConversationLoop:
       effort_kw: dict[str, Any],
   ) -> None:
     effort = effort_kw.get("reasoning_effort")
-    stream = await client.responses.create(
-        model=MODEL,
-        input=response_input(messages),
-        tools=[
-            {"type": "function", **t["function"], "strict": False}
-            for t in self.tools
-        ],
-        tool_choice=tool_choice,
-        stream=True,
-        store=False,
-        include=["reasoning.encrypted_content"],
-        max_output_tokens=self.max_output,
-        **({"reasoning": {"effort": effort}} if effort else {}),
+    stream = await asyncio.wait_for(
+        client.responses.create(
+            model=MODEL,
+            input=response_input(messages),
+            tools=[
+                {"type": "function", **t["function"], "strict": False}
+                for t in self.tools
+            ],
+            tool_choice=tool_choice,
+            stream=True,
+            store=False,
+            include=["reasoning.encrypted_content"],
+            max_output_tokens=self.max_output,
+            **({"reasoning": {"effort": effort}} if effort else {}),
+        ),
+        timeout=STREAM_TTFT_SEC,
     )
-    async for event in stream:
-      kind = getattr(event, "type", "")
-      if kind == "response.output_text.delta":
-        reply.text += event.delta or ""
-      elif kind in ("error", "response.failed"):
-        raise stream_error(
-            getattr(getattr(event, "response", None), "error", None) or event
-        )
-      elif kind in ("response.completed", "response.incomplete"):
-        done = event.response
-        items = [i.model_dump(exclude_none=True) for i in done.output or []]
-        reply.extra = {"output_items": items}
-        reply.text = "".join(
-            part.get("text", "")
-            for item in items
-            if item.get("type") == "message"
-            for part in item.get("content") or []
-            if part.get("type") == "output_text"
-        )
-        for item in items:
-          if item.get("type") == "function_call":
-            reply.calls[len(reply.calls)] = {
-                "id": item.get("call_id") or "",
-                "name": item.get("name") or "",
-                "arguments": item.get("arguments") or "",
-                "extra": {},
-                "function_extra": {},
-            }
-        reply.usage = chat_usage(done.usage)
-        reason = getattr(done.incomplete_details, "reason", None)
-        if kind == "response.completed":
-          reply.finish = "tool_calls" if reply.calls else "stop"
-        else:
-          reply.finish = reason if reason == "content_filter" else "length"
+    aiter = stream.__aiter__()
+    got_event = False
+    try:
+      while True:
+        ev_wait = STREAM_IDLE_SEC if got_event else STREAM_TTFT_SEC
+        try:
+          event = await asyncio.wait_for(aiter.__anext__(), timeout=ev_wait)
+        except StopAsyncIteration:
+          break
+        except asyncio.TimeoutError:
+          stage = "inter-event" if got_event else "TTFT"
+          raise StreamCut(
+              f"responses stream idle watchdog tripped ({stage} > {ev_wait}s)"
+          ) from None
+        got_event = True
+        kind = getattr(event, "type", "")
+        if kind == "response.output_text.delta":
+          reply.text += event.delta or ""
+        elif kind in ("error", "response.failed"):
+          raise stream_error(
+              getattr(getattr(event, "response", None), "error", None) or event
+          )
+        elif kind in ("response.completed", "response.incomplete"):
+          done = event.response
+          items = [i.model_dump(exclude_none=True) for i in done.output or []]
+          reply.extra = {"output_items": items}
+          reply.text = "".join(
+              part.get("text", "")
+              for item in items
+              if item.get("type") == "message"
+              for part in item.get("content") or []
+              if part.get("type") == "output_text"
+          )
+          for item in items:
+            if item.get("type") == "function_call":
+              reply.calls[len(reply.calls)] = {
+                  "id": item.get("call_id") or "",
+                  "name": item.get("name") or "",
+                  "arguments": item.get("arguments") or "",
+                  "extra": {},
+                  "function_extra": {},
+              }
+          reply.usage = chat_usage(done.usage)
+          reason = getattr(done.incomplete_details, "reason", None)
+          if kind == "response.completed":
+            reply.finish = "tool_calls" if reply.calls else "stop"
+          else:
+            reply.finish = reason if reason == "content_filter" else "length"
+    finally:
+      close_fn = getattr(stream, "close", None)
+      if callable(close_fn):
+        try:
+          res = close_fn()
+          if asyncio.iscoroutine(res):
+            await res
+        except Exception:
+          pass
 
   async def record(self, reply: Reply) -> None:
     if reply.usage is None:
