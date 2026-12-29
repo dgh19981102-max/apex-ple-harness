@@ -1593,12 +1593,13 @@ class ConversationLoop:
     self.consecutive_errors = 0
     self.recent_sigs: list[str] = []
     self.escalate_next = True  # Turn 1 starts at high effort for planning
+    self.force_low_next = False  # One-turn de-escalation after length truncation
 
   def choose_effort(self, force_low: bool = False) -> dict[str, Any]:
     if not self.effort_supported:
       return {}
-    if force_low or self.ledger.soft_exceeded():
-      tier = "low" if self.ledger.soft_exceeded() else "medium"
+    if force_low or self.force_low_next or self.ledger.soft_exceeded():
+      tier = "low" if (self.ledger.soft_exceeded() or self.force_low_next) else "medium"
     elif self.escalate_next or self.consecutive_errors >= 2:
       tier = self.high_effort
     else:
@@ -1615,7 +1616,7 @@ class ConversationLoop:
       max_turns: int = 250,
       require_tool_action: bool = False,
   ) -> str:
-    nudges, head = 0, ""
+    nudges, length_cuts, head = 0, 0, ""
     start_turns = self.turns
     did_tool_this_phase = False
     while (self.turns - start_turns) < max_turns:
@@ -1675,6 +1676,7 @@ class ConversationLoop:
 
       self.turns += 1
       self.escalate_next = False
+      self.force_low_next = False
       call_names = [c["name"] for c in reply.calls.values()]
       print(
           f"[apex-ple][{self.role_name}] turn={self.turns} dt={dt_call:.1f}s "
@@ -1688,13 +1690,22 @@ class ConversationLoop:
       text = visible(head + reply.text)
 
       if not reply.calls:
-        if visible(reply.text) and reply.finish == "length":
-          nudges, head = 0, head + reply.text
+        if reply.finish == "length" and length_cuts < 4:
+          length_cuts += 1
+          self.force_low_next = True
+          if visible(reply.text):
+            nudges, head = 0, head + reply.text
+          await self.session.log(
+              f"[{self.role_name}] output hit {self.max_output}-token limit"
+              f" (cut #{length_cuts}); de-escalating effort next turn"
+          )
           self.messages.append({
               "role": "user",
               "content": (
-                  f"Your reply hit the {self.max_output}-token limit. Continue"
-                  " cleanly where you stopped; keep bulky details in files."
+                  f"Your reply hit the {self.max_output}-token limit before"
+                  " completing its tool call or answer. Keep your reasoning"
+                  " brief and execute smaller incremental edits (`edit_file` or"
+                  " `write_file` with `append=true`) right now."
               ),
           })
           continue
@@ -1755,7 +1766,7 @@ class ConversationLoop:
       if self.record_final and text and len(text) > 200 and not UNFINISHED_INTENT_RE.search(text):
         self.session.final_message = text
 
-      nudges, head = 0, ""
+      nudges, length_cuts, head = 0, 0, ""
       calls_list = list(zip(reply.calls.values(), arguments))
       can_parallel = (
           len(calls_list) > 1
