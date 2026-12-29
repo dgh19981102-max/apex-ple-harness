@@ -85,11 +85,14 @@ RESPONSES_MODELS = ("gpt-6",)
 
 CACHE_MARK = "claude" in MODEL_LOWER
 MAX_OUTPUT_TOKENS = int(os.environ.get("APEX_MAX_OUTPUT_TOKENS", "32000"))
-COMPACT_AT_TOKENS = int(os.environ.get("APEX_COMPACT_AT_TOKENS", "120000"))
-TOKEN_SOFT_CAP = int(os.environ.get("APEX_TOKEN_SOFT_CAP", "65000000"))
-TOKEN_HARD_CAP = int(os.environ.get("APEX_TOKEN_HARD_CAP", "85000000"))
+COMPACT_AT_TOKENS = int(os.environ.get("APEX_COMPACT_AT_TOKENS", "100000"))
+TOKEN_SOFT_CAP = int(os.environ.get("APEX_TOKEN_SOFT_CAP", "55000000"))
+TOKEN_HARD_CAP = int(os.environ.get("APEX_TOKEN_HARD_CAP", "80000000"))
+WORKER_MAX_TURNS = int(os.environ.get("APEX_WORKER_MAX_TURNS", "110"))
+VERIFIER_MAX_TURNS = int(os.environ.get("APEX_VERIFIER_MAX_TURNS", "14"))
+FIX_MAX_TURNS = int(os.environ.get("APEX_FIX_MAX_TURNS", "30"))
 ENABLE_VERIFIER = os.environ.get("APEX_ENABLE_VERIFIER", "1") == "1"
-MAX_FIX_ROUNDS = int(os.environ.get("APEX_MAX_FIX_ROUNDS", "2"))
+MAX_FIX_ROUNDS = int(os.environ.get("APEX_MAX_FIX_ROUNDS", "1"))
 ENABLE_VISION = os.environ.get("APEX_ENABLE_VISION", "1") == "1"
 STREAM_TTFT_SEC = int(os.environ.get("APEX_STREAM_TTFT_SEC", "420"))
 STREAM_IDLE_SEC = int(os.environ.get("APEX_STREAM_IDLE_SEC", "90"))
@@ -223,30 +226,29 @@ def map_effort(requested: str, model_name: str = MODEL) -> str | None:
 WORKER_SYSTEM = """You are a principal licensed professional engineer (PE) executing a complex engineering project \
 inside an isolated Linux container (working directory: {workdir}; no internet access).{mcp}
 
-Core Engineering Protocol:
-1. **Document Authority & Supersession Matrix First**: Before designing, inspect the file tree and document transmittals \
-to separate *governing/current* documents from *archived, superseded, draft, or other-building* files (e.g., `archive/`, \
-`SUPERSEDED`, older revisions). NEVER cite superseded/archived documents as active governing requirements, and explicitly \
-resolve any conflicts using the governing revision/transmittal hierarchy.
-2. **100% Hard-Constraint & Register Traceability (`G=1` Gate)**: Extract EVERY binding safety, code, geometry, \
-procurement, schedule, and format requirement from ALL governing project files, specs, templates, and library codes. \
-Violating OR failing to register/trace even a single hard requirement collapses the hard-constraint gate (`G=0`). If a \
-constraint register or template is required, verify 100% coverage of every governing requirement with zero citations to \
-superseded/archived docs.
-3. **Code-Verified Physics & Objective Optimization (`O'`)**: Never do arithmetic, unit conversions, load combinations, \
-code-table lookups, or summations by hand. Write clean, batch Python scripts (combining related file parsing, checks, \
-and calculations in one script rather than dozens of tiny shell calls). Once ALL hard constraints pass (`G=1`), \
-programmatically optimize the engineering objective (e.g., minimize installed cost / weight / voltage drop via zoning, \
-parametric sweep, or discrete optimization) instead of stopping at an over-conservative uniform baseline.
-4. **Visual Inspection When Useful**: For drawings, PDFs, or generated geometry/charts, render pages to PNG (via \
-`pdftoppm` / `pymupdf` / `matplotlib`) and inspect them with `view_image` to verify annotations, labels, and layouts.
-5. **Deliver Early, Verify Rigorously**: Write deliverables to their EXACT required paths and formats (real docx, xlsx \
-with recalculated cached values and zero `#REF!/#DIV/0!/#VALUE!/#NAME?/#N/A`, real pdf, exact zip layout with no \
-unwanted wrapper folder, valid IFC/DXF with all required layers & annotations). Re-open every deliverable with Python \
-to confirm cross-file numerical and unit consistency before finishing.
-6. **Final Answer**: When all deliverables are verified on disk, reply WITHOUT calling a tool: provide a concise, \
-authoritative engineering summary listing every deliverable path, key verified numerical results with units, governing \
-code checks (`G=1`), and optimization summary. This final answer is graded alongside your files."""
+Core Engineering Protocol (G=1 First, Then Optimize O', Strictly Pareto-Efficient):
+1. **Exhaustive Active Corpus Sweep (Zero Skipped Specs)**: A zero-token pre-flight manifest (`/tmp/apex_corpus_digest.md`) \
+has already indexed EVERY project file and flagged likely ARCHIVED / SUPERSEDED documents. Before designing, read \
+`/tmp/apex_corpus_digest.md` and run ONE batch Python script to dump/inspect the full text/tables of EVERY active \
+(non-archived) project document—including admin transmittals, AHJ letters, peer review comments, schedules, vendor \
+catalogues, site surveys, and templates. NEVER cite archived/superseded/other-building files as active governing rules.
+2. **100% Hard-Constraint & Register Traceability (`G=1` Gate)**: Missing even ONE binding requirement in your design OR \
+in a required Constraint Register causes `G=0` (register forfeit) and caps the score. Build a complete \
+`/tmp/requirements_ledger.json` mapping EVERY active document's binding numerical/code/procurement/format constraints \
+(target 100% recall, 0% archived-doc citations), and verify every single row is both registered and satisfied.
+3. **Batch Code-Verified Physics & Objective Optimization (`O'`)**: Never calculate by hand and avoid dozens of tiny \
+one-line shell calls—combine file extraction, physics simulation, code checking, and optimization into clean reusable \
+Python scripts. Once ALL hard constraints pass (`G=1`), programmatically optimize the objective (cost, weight, zoning, \
+routing, sizing) rather than stopping at an over-conservative uniform solution.
+4. **Single Atomic Build Script (`build_deliverables.py`)**: Generate ALL final deliverables (XLSX with recalculated \
+values and zero `#REF!/#DIV/0!/#VALUE!/#NAME?/#N/A`, DOCX, PDF, JSON, DXF/IFC, and any required `submission.zip` with \
+exact internal paths) from ONE atomic Python build script. Whenever you change ANY parameter or fix ANY bug, re-run \
+the full atomic build script so the final archive is NEVER stale.
+5. **Visual & Cross-File Verification**: When drawings/PDFs/plots matter, render to PNG and inspect with `view_image`. \
+Before finishing, run ONE verification script confirming all deliverable paths, zero stale archives, zero archived-doc \
+citations, zero Excel errors, and 100% cross-file numerical consistency.
+6. **Final Answer**: When all deliverables are verified on disk, reply WITHOUT calling a tool: list every deliverable \
+path, key verified numerical results with units, `G=1` compliance highlights, and optimization results."""
 
 VERIFIER_SYSTEM = """You are an independent QA/QC Principal Engineer auditing another engineer's completed deliverables \
 in a Linux container (working directory: {workdir}; no internet access). Do NOT modify any project deliverables.{mcp}
@@ -894,49 +896,136 @@ class ContainerRuntime:
     return tools
 
   async def zero_token_recon(self) -> str:
-    """Runs one fast, zero-LLM-token workspace and Python package inventory."""
-    cmd = (
-        "echo '=== PWD & WORKDIR ==='; pwd; ls -la . 2>/dev/null | head -n 40; "
-        "for d in /app /app/files /filesystem; do "
-        "  if [ -d \"$d\" ]; then echo \"=== TREE $d ===\"; "
-        "  find \"$d\" -maxdepth 4 -not -path '*/.*' 2>/dev/null | sort | head -n 90; fi; "
-        "done; "
-        "echo '=== PYTHON PACKAGES ==='; "
-        "python3 -c \"import importlib.util as u; "
-        "pkgs=['numpy','scipy','pandas','openpyxl','docx','pypdf','fitz',"
-        "'pdfplumber','ifcopenshell','ezdxf','ortools','matplotlib','PIL','sympy']; "
-        "print('installed:', [p for p in pkgs if u.find_spec(p)])\" 2>/dev/null; "
-        "echo '=== CLI TOOLS ==='; "
-        "for t in pdftoppm libreoffice soffice unzip zip; do "
-        "  command -v $t >/dev/null 2>&1 && echo -n \"$t \"; done; echo ''"
-    )
+    """Runs one fast, zero-LLM-token corpus indexer & toolchain inventory.
+
+    Writes full active/archived document digest to `/tmp/apex_corpus_digest.md`
+    inside the task container so the agent never misses hidden binding specs or
+    accidentally cites archived/superseded files.
+    """
+    recon_py = r"""
+import importlib.util as u, os, pathlib, re, shutil
+
+ARCHIVE_RE = re.compile(r'(90_archive|/archive/|superseded|obsolete|rev0\b|_old\b|deprecated)', re.I)
+roots = [p for p in [pathlib.Path('/app/files'), pathlib.Path('/filesystem'), pathlib.Path('/app')] if p.exists()]
+seen = set()
+active_files, archived_files, lib_files = [], [], []
+for root in roots:
+    for p in sorted(root.rglob('*')):
+        if not p.is_file() or p.name.startswith('.') or '/.' in str(p):
+            continue
+        rp = str(p.resolve())
+        if rp in seen:
+            continue
+        seen.add(rp)
+        sp = str(p)
+        if '/library/' in sp.lower():
+            lib_files.append(p)
+        elif ARCHIVE_RE.search(sp):
+            archived_files.append(p)
+        else:
+            active_files.append(p)
+
+def quick_meta(p: pathlib.Path) -> str:
+    sz = p.stat().st_size
+    ext = p.suffix.lower()
+    extra = ""
     try:
-      res = await self.session.exec(cmd, 20)
+        if ext == '.xlsx' and sz < 5_000_000:
+            import openpyxl
+            wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+            extra = f" sheets={wb.sheetnames}"
+            wb.close()
+        elif ext == '.pdf' and sz < 8_000_000:
+            try:
+                import pypdf
+                rd = pypdf.PdfReader(str(p))
+                first = (rd.pages[0].extract_text() or '').replace('\n', ' ')[:140] if rd.pages else ''
+                extra = f" pages={len(rd.pages)} head={first!r}"
+            except Exception:
+                pass
+        elif ext == '.docx' and sz < 3_000_000:
+            try:
+                import docx
+                d = docx.Document(str(p))
+                first = ' '.join(par.text.strip() for par in d.paragraphs[:4] if par.text.strip())[:140]
+                extra = f" paras={len(d.paragraphs)} tables={len(d.tables)} head={first!r}"
+            except Exception:
+                pass
+        elif ext in ('.txt', '.md', '.csv', '.json') and sz < 500_000:
+            first = p.read_text(encoding='utf-8', errors='ignore').replace('\n', ' ')[:140]
+            extra = f" head={first!r}"
+    except Exception:
+        pass
+    return f"{p} ({sz}B){extra}"
+
+digest = []
+digest.append("# APEX-PLE Zero-Token Document Corpus Digest")
+digest.append(f"\n## ACTIVE PROJECT FILES ({len(active_files)} files — MUST inspect 100% for binding constraints):")
+for p in active_files[:120]:
+    digest.append("- " + quick_meta(p))
+digest.append(f"\n## ARCHIVED / SUPERSEDED FILES ({len(archived_files)} files — DO NOT cite as governing requirements):")
+for p in archived_files[:60]:
+    digest.append("- [ARCHIVED] " + str(p) + f" ({p.stat().st_size}B)")
+digest.append(f"\n## REFERENCE LIBRARY CODES ({len(lib_files)} files — query targeted sections via Python):")
+for p in lib_files[:40]:
+    digest.append("- " + str(p) + f" ({p.stat().st_size}B)")
+
+pkgs = ['numpy','scipy','pandas','openpyxl','docx','pypdf','fitz','pdfplumber','ifcopenshell','ezdxf','ortools','matplotlib','PIL','sympy']
+installed = [k for k in pkgs if u.find_spec(k)]
+cli = [t for t in ('pdftoppm','libreoffice','soffice','unzip','zip') if shutil.which(t)]
+digest.append(f"\n## TOOLCHAIN\n- Python pkgs: {installed}\n- CLI tools: {cli}")
+
+out_text = "\n".join(digest)
+pathlib.Path('/tmp/apex_corpus_digest.md').write_text(out_text, encoding='utf-8')
+print(out_text)
+"""
+    try:
+      res = await self.session.exec(
+          f"python3 - <<'APEX_RECON_EOF'\n{recon_py}\nAPEX_RECON_EOF", 30
+      )
       out = (res.get("output") or "").strip()
-      return clip(out, 7000)
+      return clip(out, 8500)
     except Exception as exc:
       await self.session.log(f"recon skipped: {exc}")
       return ""
 
   async def deliverable_preflight_probe(self) -> str:
-    """Runs one fast, zero-LLM-token scan of created deliverables, ZIPs, and XLSX errors."""
+    """Runs zero-token QA scan: deliverables, ZIP freshness, XLSX errors, and archive leaks."""
     probe_py = r"""
-import os, pathlib, zipfile, json
+import os, pathlib, re, zipfile, json
+ARCHIVE_RE = re.compile(r'(90_archive|/archive/|superseded|obsolete|rev0\b)', re.I)
 roots = [p for p in [pathlib.Path('/app/output'), pathlib.Path('/app/files'), pathlib.Path('/filesystem')] if p.exists()]
 outputs = []
+archive_tokens = set()
+newest_src_mtime = 0.0
+newest_src_path = ""
 for r in roots:
     for p in r.rglob('*'):
-        if not p.is_file():
+        if not p.is_file() or p.name == '.keep':
             continue
         sp = str(p)
+        if ARCHIVE_RE.search(sp):
+            # Capture document ID prefixes like WM-2026-09 or GEO-2019-118 from archived filenames
+            m = re.match(r'^([A-Z]{2,6}[-_][A-Z0-9]{2,6}[-_][A-Z0-9]{1,6})', p.stem)
+            if m:
+                archive_tokens.add(m.group(1))
+            archive_tokens.add(p.stem)
         if any(seg in sp.lower() for seg in ('/output/', '/submission/', 'submission.zip', 'model.ifc', 'solution.py')):
-            if p.name != '.keep':
-                outputs.append(p)
+            outputs.append(p)
+            if p.suffix.lower() != '.zip':
+                mt = p.stat().st_mtime
+                if mt > newest_src_mtime:
+                    newest_src_mtime, newest_src_path = mt, sp
+
 outputs = sorted(set(outputs))[:40]
 print('=== DELIVERABLE CANDIDATES ===')
+stale_alerts = []
 for p in outputs:
     print(f'  {p} ({p.stat().st_size} bytes)')
     if p.suffix.lower() == '.zip':
+        zmt = p.stat().st_mtime
+        if newest_src_mtime > zmt + 2.0:
+            stale_alerts.append(f"STALE_ZIP: {p} is older than {newest_src_path} by {newest_src_mtime - zmt:.0f}s!")
         try:
             with zipfile.ZipFile(p) as zf:
                 print('    zip entries:', [(i.filename, i.file_size) for i in zf.infolist()[:30]])
@@ -948,29 +1037,52 @@ for p in outputs:
             print('    json: VALID')
         except Exception as e:
             print('    JSON_ERROR:', e)
+
+if stale_alerts:
+    print('=== STALE BUILD ALERTS ===', stale_alerts)
+
+# Scan generated XLSX/CSV/JSON/MD for formula errors and accidental archived-doc citations
+xlsx_errs, arch_leaks = [], []
+check_tokens = sorted(t for t in archive_tokens if len(t) >= 6)[:30]
 try:
     import openpyxl
-    errs = []
     for p in outputs:
         if p.suffix.lower() == '.xlsx':
             try:
                 wb = openpyxl.load_workbook(p, data_only=True)
                 for ws in wb.worksheets:
-                    for row in ws.iter_rows(values_only=True):
+                    rows = list(ws.iter_rows(values_only=True))
+                    non_empty = sum(1 for row in rows if any(c is not None and str(c).strip() for c in row))
+                    if 'register' in p.name.lower() or 'constraint' in ws.title.lower():
+                        print(f'  [REGISTER] {p.name}::{ws.title} non_empty_rows={non_empty}')
+                    for row in rows:
                         for v in row:
-                            if isinstance(v, str) and v.startswith('#') and any(t in v for t in ('#REF!','#DIV/0!','#VALUE!','#NAME?','#N/A','#NUM!')):
-                                errs.append((str(p), ws.title, v))
+                            if isinstance(v, str):
+                                if v.startswith('#') and any(t in v for t in ('#REF!','#DIV/0!','#VALUE!','#NAME?','#N/A','#NUM!')):
+                                    xlsx_errs.append((p.name, ws.title, v))
+                                for tok in check_tokens:
+                                    if tok in v:
+                                        arch_leaks.append((p.name, ws.title, tok))
+                wb.close()
             except Exception as e:
-                errs.append((str(p), 'LOAD', str(e)))
-    print('=== XLSX FORMULA ERROR SCAN ===', 'CLEAN' if not errs else errs[:20])
+                xlsx_errs.append((p.name, 'LOAD', str(e)))
 except Exception:
     pass
+for p in outputs:
+    if p.suffix.lower() in ('.csv', '.json', '.md') and p.stat().st_size < 2_000_000:
+        txt = p.read_text(encoding='utf-8', errors='ignore')
+        for tok in check_tokens:
+            if tok in txt:
+                arch_leaks.append((p.name, 'text', tok))
+
+print('=== XLSX FORMULA ERRORS ===', 'CLEAN' if not xlsx_errs else xlsx_errs[:20])
+print('=== ARCHIVED-DOC CITATION CHECK ===', 'CLEAN' if not arch_leaks else sorted(set(arch_leaks))[:20])
 """
     try:
       res = await self.session.exec(
           f"python3 - <<'APEX_PROBE_EOF'\n{probe_py}\nAPEX_PROBE_EOF", 25
       )
-      return clip((res.get("output") or "").strip(), 6000)
+      return clip((res.get("output") or "").strip(), 6500)
     except Exception as exc:
       await self.session.log(f"preflight probe skipped: {exc}")
       return ""
@@ -1260,7 +1372,7 @@ class ConversationLoop:
             "Token budget cap reached; summarize verified deliverables now.",
             reserve_sec,
         )
-      # Warn verifier 2 turns before cap so it delivers a complete verdict cleanly
+      # Pace worker & verifier cleanly inside their turn budgets for Pareto efficiency
       phase_turns = self.turns - start_turns
       if self.read_only and max_turns >= 6 and phase_turns == max_turns - 2:
         self.messages.append({
@@ -1269,6 +1381,27 @@ class ConversationLoop:
                 "Audit budget notice: you have 2 tool turns remaining. Finish"
                 " any final check now and then deliver your complete PASS or"
                 " numbered defect verdict."
+            ),
+        })
+      elif not self.read_only and max_turns >= 60 and phase_turns == int(max_turns * 0.72):
+        self.messages.append({
+            "role": "user",
+            "content": (
+                f"Pareto pacing notice ({phase_turns}/{max_turns} turns used):"
+                " consolidate remaining calculations into your single atomic"
+                " `build_deliverables.py`, run it to emit all final"
+                " deliverables/archives, and verify 100% constraint register"
+                " coverage."
+            ),
+        })
+      elif not self.read_only and max_turns >= 60 and phase_turns == max_turns - 8:
+        self.messages.append({
+            "role": "user",
+            "content": (
+                "Final convergence notice (8 turns left in this phase): run"
+                " your atomic build + verification check NOW so every"
+                " deliverable on disk is fresh, non-stale, and verified, then"
+                " deliver your concise final engineering summary."
             ),
         })
       try:
@@ -1993,7 +2126,9 @@ class ApexAgent:
         else max(self.runtime.finish_margin, min(1500.0, total_time * 0.15))
     )
 
-    summary = await worker.execute_turn_loop(reserve_sec=verify_reserve)
+    summary = await worker.execute_turn_loop(
+        reserve_sec=verify_reserve, max_turns=WORKER_MAX_TURNS
+    )
 
     # Independent Safety-Gate Verifier loop for substantive engineering tasks
     if ENABLE_VERIFIER and worker.turns >= VERIFIER_MIN_WORKER_TURNS:
@@ -2056,7 +2191,7 @@ class ApexAgent:
               left_now - min(720.0, (left_now - self.runtime.finish_margin) * 0.5),
           )
         verdict = await verifier.execute_turn_loop(
-            reserve_sec=v_reserve, max_turns=18
+            reserve_sec=v_reserve, max_turns=VERIFIER_MAX_TURNS
         )
         await self.session.log(f"[verifier-{rnd}] verdict: {verdict[:800]}")
         clean_verdict = verdict.strip("*_. \r\n\t").upper()
@@ -2092,7 +2227,7 @@ class ApexAgent:
         })
         new_summary = await worker.execute_turn_loop(
             reserve_sec=self.runtime.finish_margin,
-            max_turns=45,
+            max_turns=FIX_MAX_TURNS,
             require_tool_action=True,
         )
         if new_summary and not UNFINISHED_INTENT_RE.search(new_summary):
