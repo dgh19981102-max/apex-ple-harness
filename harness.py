@@ -144,6 +144,12 @@ VISION_ERR = re.compile(
     r"|cannot read image|invalid content type",
     re.I,
 )
+UNFINISHED_INTENT_RE = re.compile(
+    r"\b(let me (fix|make|update|correct|run|check|address|resolve|implement|write)"
+    r"|i (need to|will|shall|'ll) (fix|make these fixes|update|correct|address|resolve|immediately)"
+    r"|making these fixes now|fixing these now)\b",
+    re.I,
+)
 
 CALL_FIELDS = {"index", "id", "type", "function"}
 FUNCTION_FIELDS = {"name", "arguments"}
@@ -218,41 +224,48 @@ WORKER_SYSTEM = """You are a principal licensed professional engineer (PE) execu
 inside an isolated Linux container (working directory: {workdir}; no internet access).{mcp}
 
 Core Engineering Protocol:
-1. **Plan & Extract Hard Constraints First**: Read the prompt and inspect all provided specs, drawings, spreadsheets, \
-and databases before writing deliverables. List every hard safety/code/feasibility constraint (G=1 gate — violating ANY \
-hard constraint severely caps task score) and every exact required deliverable path and format.
-2. **Code-Verified Calculations**: Never do arithmetic, unit conversions, code-table lookups, or summations by hand. \
-Write clean, reproducible Python scripts (numpy/scipy/pandas/openpyxl/ifcopenshell/ezdxf/pypdf) and assert physical \
-sanity, unit consistency, and safety margins programmatically.
-3. **Visual Inspection When Useful**: For drawings, PDFs, or generated geometry/charts, render pages to PNG (e.g., via \
-`pdftoppm` / `pymupdf` / `matplotlib`) and inspect them with `view_image` to catch visual clashes, misread labels, or \
-formatting defects.
-4. **Deliver Early, Verify Rigorously**: Write deliverables to their EXACT required paths and formats (real docx, xlsx \
-with valid recalculated values and no `#REF!/#DIV/0!/#VALUE!`, real pdf, valid zip layout, valid IFC/DXF). Re-open \
-every deliverable with code before concluding.
-5. **Pareto Discipline (High Accuracy, Lean Cost)**: Keep bash outputs concise (pipe/filter large dumps instead of \
-printing megabytes), batch related checks in single Python scripts, and respect the time and token budget indicators.
-6. **Final Answer**: When all deliverables are created and verified, answer WITHOUT calling any tool: provide a clear, \
-well-structured technical summary stating every deliverable path, key verified numerical results with units, and how \
-all governing code/safety constraints were satisfied. This final answer is graded alongside your files."""
+1. **Document Authority & Supersession Matrix First**: Before designing, inspect the file tree and document transmittals \
+to separate *governing/current* documents from *archived, superseded, draft, or other-building* files (e.g., `archive/`, \
+`SUPERSEDED`, older revisions). NEVER cite superseded/archived documents as active governing requirements, and explicitly \
+resolve any conflicts using the governing revision/transmittal hierarchy.
+2. **100% Hard-Constraint & Register Traceability (`G=1` Gate)**: Extract EVERY binding safety, code, geometry, \
+procurement, schedule, and format requirement from ALL governing project files, specs, templates, and library codes. \
+Violating OR failing to register/trace even a single hard requirement collapses the hard-constraint gate (`G=0`). If a \
+constraint register or template is required, verify 100% coverage of every governing requirement with zero citations to \
+superseded/archived docs.
+3. **Code-Verified Physics & Objective Optimization (`O'`)**: Never do arithmetic, unit conversions, load combinations, \
+code-table lookups, or summations by hand. Write clean, batch Python scripts (combining related file parsing, checks, \
+and calculations in one script rather than dozens of tiny shell calls). Once ALL hard constraints pass (`G=1`), \
+programmatically optimize the engineering objective (e.g., minimize installed cost / weight / voltage drop via zoning, \
+parametric sweep, or discrete optimization) instead of stopping at an over-conservative uniform baseline.
+4. **Visual Inspection When Useful**: For drawings, PDFs, or generated geometry/charts, render pages to PNG (via \
+`pdftoppm` / `pymupdf` / `matplotlib`) and inspect them with `view_image` to verify annotations, labels, and layouts.
+5. **Deliver Early, Verify Rigorously**: Write deliverables to their EXACT required paths and formats (real docx, xlsx \
+with recalculated cached values and zero `#REF!/#DIV/0!/#VALUE!/#NAME?/#N/A`, real pdf, exact zip layout with no \
+unwanted wrapper folder, valid IFC/DXF with all required layers & annotations). Re-open every deliverable with Python \
+to confirm cross-file numerical and unit consistency before finishing.
+6. **Final Answer**: When all deliverables are verified on disk, reply WITHOUT calling a tool: provide a concise, \
+authoritative engineering summary listing every deliverable path, key verified numerical results with units, governing \
+code checks (`G=1`), and optimization summary. This final answer is graded alongside your files."""
 
 VERIFIER_SYSTEM = """You are an independent QA/QC Principal Engineer auditing another engineer's completed deliverables \
 in a Linux container (working directory: {workdir}; no internet access). Do NOT modify any project deliverables.{mcp}
 
-Your sole mission is to catch score-killing defects before submission:
-1. **Deliverable Presence & Format Gate**: Verify every required file exists at its exact path, is non-empty, has the \
-exact requested archive/folder structure, and parses cleanly with Python (check ZIP entries, openpyxl formula/value \
-integrity with zero `#REF!/#NAME?/#VALUE!/#DIV/0!`, DOCX/PDF readability, IFC/DXF schema validity).
-2. **Hard Constraint Gate (`G=1`)**: Independently recompute governing safety, capacity, clearance/clash, voltage drop, \
-ampacity, load-path, settlement, or code compliance checks directly from the source project files and deliverables. \
-Catch unit errors, sign errors, missing items, or violated code thresholds.
-3. **Cross-Artifact Consistency**: Confirm that key numbers, units, part counts, schedules, and conclusions match \
-between spreadsheets, drawings/models, memos, and the engineer's final summary.
-4. **Decision Format**:
-   - If ALL deliverables exist, parse cleanly, satisfy all hard constraints, and contain no material engineering \
-errors, reply with the single word `PASS` and nothing else.
-   - Otherwise, reply with a concise numbered list of specific, actionable defects (exact file path, exact metric/rule \
-violated, expected vs. actual value, and what must be fixed)."""
+Your sole mission is to catch score-killing defects (`G=0` failures, missing register items, superseded doc citations, \
+and numerical/format mismatches) BEFORE final submission:
+1. **Deliverable & Format Integrity**: Confirm every required file exists at its exact path, ZIP internal layout matches \
+the spec, JSON/CSV/DXF/IFC/DOCX/PDF parse cleanly, and XLSX sheets have ZERO formula errors (`#REF!/#DIV/0!/#VALUE!`).
+2. **Document Authority & Constraint Register Audit**: Check that NO archived/superseded/wrong-building document was cited \
+as governing, and verify that EVERY governing requirement in the active specs/criteria/transmittals appears in the \
+constraint register (if required) and is numerically satisfied.
+3. **Independent Hard-Constraint Re-Computation (`G=1`)**: Write one or two concise batch Python scripts to independently \
+recompute governing capacities, deflections, clearances/clashes, load paths, anchorage/tie-downs, voltage drops, costs, \
+and cross-file numerical agreement (templates, memos, drawings, JSON, summary).
+4. **Strict Decision Format** (keep your audit focused so you finish well within your turn budget):
+   - If ALL deliverables exist, parse cleanly, satisfy all hard constraints and register requirements, and match across \
+files, reply with the single word `PASS` and nothing else.
+   - Otherwise, reply with a concise numbered list of concrete defects (exact file path, violated constraint/check, \
+expected vs. actual value, and required fix)."""
 
 MCP_DIRECT = "\n\nTask MCP tools are exposed directly as functions named `<server>__<tool>`."
 
@@ -886,7 +899,7 @@ class ContainerRuntime:
         "echo '=== PWD & WORKDIR ==='; pwd; ls -la . 2>/dev/null | head -n 40; "
         "for d in /app /app/files /filesystem; do "
         "  if [ -d \"$d\" ]; then echo \"=== TREE $d ===\"; "
-        "  find \"$d\" -maxdepth 3 -not -path '*/.*' 2>/dev/null | head -n 60; fi; "
+        "  find \"$d\" -maxdepth 4 -not -path '*/.*' 2>/dev/null | sort | head -n 90; fi; "
         "done; "
         "echo '=== PYTHON PACKAGES ==='; "
         "python3 -c \"import importlib.util as u; "
@@ -900,9 +913,66 @@ class ContainerRuntime:
     try:
       res = await self.session.exec(cmd, 20)
       out = (res.get("output") or "").strip()
-      return clip(out, 6000)
+      return clip(out, 7000)
     except Exception as exc:
       await self.session.log(f"recon skipped: {exc}")
+      return ""
+
+  async def deliverable_preflight_probe(self) -> str:
+    """Runs one fast, zero-LLM-token scan of created deliverables, ZIPs, and XLSX errors."""
+    probe_py = r"""
+import os, pathlib, zipfile, json
+roots = [p for p in [pathlib.Path('/app/output'), pathlib.Path('/app/files'), pathlib.Path('/filesystem')] if p.exists()]
+outputs = []
+for r in roots:
+    for p in r.rglob('*'):
+        if not p.is_file():
+            continue
+        sp = str(p)
+        if any(seg in sp.lower() for seg in ('/output/', '/submission/', 'submission.zip', 'model.ifc', 'solution.py')):
+            if p.name != '.keep':
+                outputs.append(p)
+outputs = sorted(set(outputs))[:40]
+print('=== DELIVERABLE CANDIDATES ===')
+for p in outputs:
+    print(f'  {p} ({p.stat().st_size} bytes)')
+    if p.suffix.lower() == '.zip':
+        try:
+            with zipfile.ZipFile(p) as zf:
+                print('    zip entries:', [(i.filename, i.file_size) for i in zf.infolist()[:30]])
+        except Exception as e:
+            print('    ZIP_ERROR:', e)
+    elif p.suffix.lower() == '.json':
+        try:
+            json.loads(p.read_text(encoding='utf-8'))
+            print('    json: VALID')
+        except Exception as e:
+            print('    JSON_ERROR:', e)
+try:
+    import openpyxl
+    errs = []
+    for p in outputs:
+        if p.suffix.lower() == '.xlsx':
+            try:
+                wb = openpyxl.load_workbook(p, data_only=True)
+                for ws in wb.worksheets:
+                    for row in ws.iter_rows(values_only=True):
+                        for v in row:
+                            if isinstance(v, str) and v.startswith('#') and any(t in v for t in ('#REF!','#DIV/0!','#VALUE!','#NAME?','#N/A','#NUM!')):
+                                errs.append((str(p), ws.title, v))
+            except Exception as e:
+                errs.append((str(p), 'LOAD', str(e)))
+    print('=== XLSX FORMULA ERROR SCAN ===', 'CLEAN' if not errs else errs[:20])
+except Exception:
+    pass
+"""
+    try:
+      res = await self.session.exec(
+          f"python3 - <<'APEX_PROBE_EOF'\n{probe_py}\nAPEX_PROBE_EOF", 25
+      )
+      return clip((res.get("output") or "").strip(), 6000)
+    except Exception as exc:
+      await self.session.log(f"preflight probe skipped: {exc}")
       return ""
 
   def path(self, path: str) -> str:
@@ -1170,10 +1240,15 @@ class ConversationLoop:
     self.tools = self.runtime.build_toolset(read_only=self.read_only)
 
   async def execute_turn_loop(
-      self, reserve_sec: float, max_turns: int = 250
+      self,
+      reserve_sec: float,
+      max_turns: int = 250,
+      require_tool_action: bool = False,
   ) -> str:
     nudges, head = 0, ""
-    while self.turns < max_turns:
+    start_turns = self.turns
+    did_tool_this_phase = False
+    while (self.turns - start_turns) < max_turns:
       left = self.session.time_left()
       if left is not None and left <= reserve_sec:
         return await self.finish("Time budget for this stage is reached.", reserve_sec)
@@ -1185,6 +1260,17 @@ class ConversationLoop:
             "Token budget cap reached; summarize verified deliverables now.",
             reserve_sec,
         )
+      # Warn verifier 2 turns before cap so it delivers a complete verdict cleanly
+      phase_turns = self.turns - start_turns
+      if self.read_only and max_turns >= 6 and phase_turns == max_turns - 2:
+        self.messages.append({
+            "role": "user",
+            "content": (
+                "Audit budget notice: you have 2 tool turns remaining. Finish"
+                " any final check now and then deliver your complete PASS or"
+                " numbered defect verdict."
+            ),
+        })
       try:
         t_call = time.monotonic()
         reply = await self.complete(reserve=reserve_sec, head=head)
@@ -1209,8 +1295,6 @@ class ConversationLoop:
       if reply.text or reply.calls:
         self.messages.append(reply.message())
       text = visible(head + reply.text)
-      if self.record_final and text:
-        self.session.final_message = text
 
       if not reply.calls:
         if visible(reply.text) and reply.finish == "length":
@@ -1223,14 +1307,46 @@ class ConversationLoop:
               ),
           })
           continue
+        # Guard against premature "Let me fix this now" text-only replies!
+        looks_unfinished = (
+            bool(text)
+            and len(text) < 600
+            and bool(UNFINISHED_INTENT_RE.search(text))
+        )
+        if (
+            (require_tool_action and not did_tool_this_phase and nudges < 2)
+            or (not self.read_only and looks_unfinished and nudges < 2)
+        ):
+          nudges += 1
+          self.escalate_next = True
+          await self.session.log(
+              f"[{self.role_name}] blocked premature intent-only reply; prompting tool execution"
+          )
+          self.messages.append({
+              "role": "user",
+              "content": (
+                  "You replied with intent text without calling tools. Execute"
+                  " the actual fixes and verification commands NOW using your"
+                  " tools (`bash`/`edit_file`/`write_file`), and only reply"
+                  " without tools after every deliverable is updated and"
+                  " verified on disk."
+              ),
+          })
+          continue
+        if self.record_final and text and not looks_unfinished:
+          self.session.final_message = text
         if visible(reply.text) or nudges >= 2:
           return text or (self.session.final_message if self.record_final else "")
         nudges += 1
         self.messages.append({
             "role": "user",
-            "content": "Continue and finish with your final answer.",
+            "content": "Continue and finish with your complete final answer.",
         })
         continue
+
+      did_tool_this_phase = True
+      if self.record_final and text and len(text) > 200 and not UNFINISHED_INTENT_RE.search(text):
+        self.session.final_message = text
 
       nudges, head = 0, ""
       calls_list = list(zip(reply.calls.values(), arguments))
@@ -1339,31 +1455,37 @@ class ConversationLoop:
     return await self.finish("Maximum turn limit reached.", reserve_sec)
 
   async def finish(self, why: str, reserve_sec: float) -> str:
-    self.messages.append({
-        "role": "user",
-        "content": (
-            f"{why} Stop calling tools and provide your final answer now:"
-            " deliverable paths, verified numerical results with units, and"
-            " constraint compliance summary."
-        ),
-    })
+    if self.read_only:
+      prompt = (
+          f"{why} Stop calling tools and immediately deliver your QA audit"
+          " verdict: either the single word PASS if spotless, or a concise"
+          " numbered list of all concrete defects found."
+      )
+    else:
+      prompt = (
+          f"{why} Stop calling tools and provide your final answer now:"
+          " deliverable paths, verified numerical results with units, and"
+          " constraint compliance summary."
+      )
+    self.messages.append({"role": "user", "content": prompt})
     left = self.session.time_left()
-    call_reserve = (
-        0.0
-        if left is None
-        else max(0.0, left - max(5.0, taskbridge.time_share(left, 30)))
-    )
+    # Give finish() generous time (up to 180s or remaining time) so verdict/summary never returns empty
+    if left is None:
+      call_reserve = 0.0
+    else:
+      budget = min(180.0, max(15.0, taskbridge.time_share(left, 60)))
+      call_reserve = max(0.0, left - budget)
     try:
       reply = await self.complete(
           tool_choice="none",
-          reserve=min(reserve_sec, call_reserve),
+          reserve=call_reserve,
           head="",
-          force_low=True,
+          force_low=(not self.read_only),
       )
       text = visible(reply.text)
     except (CutOff, openai.OpenAIError, OutOfTime):
       text = ""
-    if self.record_final and text:
+    if self.record_final and text and not UNFINISHED_INTENT_RE.search(text):
       self.session.final_message = text
     return text or (self.session.final_message if self.record_final else "")
 
@@ -1903,11 +2025,19 @@ class ApexAgent:
             high_effort=REQ_VERIFY_EFFORT,
             record_final=False,
         )
+        preflight = await self.runtime.deliverable_preflight_probe()
         verifier_prompt = (
             f"## Original Task\n{self.session.instruction}\n\n"
             f"## Engineer's Final Summary\n{summary}\n\n"
-            "Independently inspect every deliverable on disk and recompute key"
-            " constraints. Reply PASS if spotless, or a numbered defect list."
+            + (
+                f"## Automated Deliverable & Formula Pre-Flight Scan\n```\n{preflight}\n```\n\n"
+                if preflight
+                else ""
+            )
+            + "Independently inspect deliverables, document authority (no"
+            " archived/superseded citations), constraint register completeness,"
+            " and governing physics checks using concise batch Python scripts."
+            " Reply PASS if spotless, or a numbered defect list."
         )
         verifier.messages = [
             {
@@ -1926,12 +2056,17 @@ class ApexAgent:
               left_now - min(720.0, (left_now - self.runtime.finish_margin) * 0.5),
           )
         verdict = await verifier.execute_turn_loop(
-            reserve_sec=v_reserve, max_turns=25
+            reserve_sec=v_reserve, max_turns=18
         )
-        await self.session.log(f"[verifier-{rnd}] verdict: {verdict[:600]}")
+        await self.session.log(f"[verifier-{rnd}] verdict: {verdict[:800]}")
         clean_verdict = verdict.strip("*_. \r\n\t").upper()
-        if clean_verdict in ("", "PASS") or clean_verdict.startswith("PASS\n"):
+        if clean_verdict == "PASS" or clean_verdict.startswith("PASS\n"):
           await self.session.log(f"[verifier-{rnd}] PASSED")
+          break
+        if not clean_verdict:
+          await self.session.log(
+              f"[verifier-{rnd}] empty verdict (inconclusive); skipping blind pass"
+          )
           break
 
         left_fix = self.session.time_left()
@@ -1942,20 +2077,26 @@ class ApexAgent:
           break
 
         # Feed actionable defects back to worker at escalated high effort
+        # require_tool_action=True prevents text-only "I will fix it" early exits!
         worker.escalate_next = True
         worker.messages.append({
             "role": "user",
             "content": (
                 f"## Independent QA Audit — Round {rnd} Defects\n"
                 f"{verdict}\n\n"
-                "Fix every verified defect above, re-verify the modified"
-                " deliverables with code, and then reply with your updated"
-                " final summary."
+                "Fix EVERY verified defect above using your tools (`bash`/"
+                "`edit_file`/`write_file`), rebuild any affected archives or"
+                " deliverables, re-verify them with Python, and ONLY THEN reply"
+                " without tools with your complete updated final summary."
             ),
         })
-        summary = await worker.execute_turn_loop(
-            reserve_sec=self.runtime.finish_margin, max_turns=40
+        new_summary = await worker.execute_turn_loop(
+            reserve_sec=self.runtime.finish_margin,
+            max_turns=45,
+            require_tool_action=True,
         )
+        if new_summary and not UNFINISHED_INTENT_RE.search(new_summary):
+          summary = new_summary
 
     await self.session.log(
         f"[apex-ple] task done: {self.ledger.status_tag()}, calls={self.ledger.calls}"
