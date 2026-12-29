@@ -1,0 +1,21 @@
+# APEX-PLE: Adaptive Pareto Engineering eXecutor
+# Note: Switch `model_api` to `openai-compatible/GLM-5.2` (with `model_base_url`)
+# only during local dev runs; final submission MUST use a Google-sponsored
+# `google-cloud/<id>` model.
+name: apex-ple
+model_api: google-cloud/gemini-4-neon
+install: >-
+  uv venv --python 3.12 /opt/harness/venv
+  && uv pip install --python /opt/harness/venv/bin/python -r {src}/requirements.txt
+serve: /opt/harness/venv/bin/python {src}/serve.py
+env:
+  APEX_HIGH_EFFORT: "xhigh"
+  APEX_WORK_EFFORT: "medium"
+  APEX_VERIFY_EFFORT: "high"
+  APEX_MAX_OUTPUT_TOKENS: "32000"
+  APEX_COMPACT_AT_TOKENS: "120000"
+  APEX_TOKEN_SOFT_CAP: "65000000"
+  APEX_TOKEN_HARD_CAP: "85000000"
+  APEX_ENABLE_VERIFIER: "1"
+  APEX_MAX_FIX_ROUNDS: "2"
+  APEX_ENABLE_VISION: "1"
