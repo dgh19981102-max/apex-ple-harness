@@ -245,10 +245,13 @@ active-document coverage and exact template schema compliance.
 issue/case trackers, documents, spreadsheets, drawings) for late-arriving revisions, constraints, or instructions. If the \
 task asks to close a case, open a work package, update a tracker, or send a reply, execute those MCP write/update actions \
 explicitly and confirm their persisted state.
-4. **Batch Code-Verified Physics & Objective Optimization (`O'`)**: Never calculate by hand and avoid dozens of tiny \
+4. **Batch Code-Verified Physics, Unit-Scale & Geometry Optimization (`O'`)**: Never calculate by hand and avoid dozens of tiny \
 one-line shell calls—combine parsing, physics simulation, code checks, and optimization into clean reusable Python scripts. \
-Once ALL hard constraints pass (`G=1`), programmatically optimize the objective (cost, zoning, sizing, routing) instead of \
-stopping at an over-conservative uniform baseline.
+Always run an explicit physical unit-scale sanity check (mm vs m, kPa vs Pa, kW vs W, ft vs in) confirming routed lengths, \
+loads, volumes, and bounding boxes match physical facility scale (never 1000x unit errors). For 3D BIM/IFC or CAD models, \
+verify with `ifcopenshell.geom.create_shape()` / geometry checks that every solid has positive non-zero volume and zero hard \
+clashes. Once ALL hard constraints pass (`G=1`), programmatically optimize the objective (cost, zoning, sizing, routing) instead \
+of stopping at an over-conservative uniform baseline.
 5. **Single Atomic Build Script (`build_deliverables.py`) & Recalculated XLSX**: Generate ALL final deliverables from ONE \
 atomic script so re-running it after any fix updates every file and archive cleanly (never a stale ZIP). For `.xlsx` \
 deliverables containing formulas, ensure cached values are populated (recalculate via LibreOffice headless or write verified \
@@ -268,9 +271,10 @@ the spec, JSON/CSV/DXF/IFC/DOCX/PDF parse cleanly, and XLSX sheets have ZERO for
 CITATION CHECK` and `ACTIVE DOCS NOT CITED IN DELIVERABLES` list. Verify ZERO archived/superseded documents are cited as \
 governing, and check every uncited active project file to catch missed binding constraints or overly coarse register rows \
 that collapsed multiple distinct rules into one summary row.
-3. **Independent Hard-Constraint Re-Computation (`G=1`)**: Write one or two concise batch Python scripts to independently \
-recompute governing capacities, deflections, clearances/clashes, load paths, anchorage/tie-downs, voltage drops, costs, \
-and cross-file numerical agreement (templates, memos, drawings, JSON, summary).
+3. **Independent Hard-Constraint, Unit-Scale & Geometry Re-Computation (`G=1`)**: Write one or two concise batch Python scripts \
+to independently recompute governing capacities, deflections, clearances/clashes, load paths, anchorage/tie-downs, voltage drops, \
+costs, physical unit-scale orders of magnitude (catch any mm/m or unit conversion errors), IFC solid volumes, and cross-file \
+numerical agreement (templates, memos, drawings, JSON, summary).
 4. **Strict Decision Format** (keep your audit focused so you finish well within your turn budget):
    - If ALL deliverables exist, parse cleanly, satisfy all hard constraints and register requirements, and match across \
 files, reply with the single word `PASS` and nothing else.
@@ -1198,6 +1202,36 @@ print('=== UNCACHED XLSX FORMULAS (data_only=None!) ===', 'CLEAN' if not uncache
 print('=== ARCHIVED-DOC CITATION CHECK ===', 'CLEAN' if not arch_leaks else sorted(set(arch_leaks))[:20])
 if active_doc_tokens:
     print(f'=== ACTIVE DOCS NOT CITED IN DELIVERABLES ({len(uncited_active)}/{len(active_doc_tokens)}) ===', uncited_active)
+
+# Zero-token 3D BIM/IFC geometric volume & bounding-box sanity check
+ifc_files = [p for p in outputs if p.suffix.lower() == '.ifc']
+if ifc_files:
+    try:
+        import ifcopenshell, ifcopenshell.geom
+        settings = ifcopenshell.geom.settings()
+        for ip in ifc_files[:4]:
+            model = ifcopenshell.open(str(ip))
+            prods = [e for e in model.by_type('IfcProduct') if getattr(e, 'Representation', None)]
+            zero_vol, ok_cnt = [], 0
+            for e in prods[:60]:
+                try:
+                    shape = ifcopenshell.geom.create_shape(settings, e)
+                    verts = shape.geometry.verts
+                    faces = shape.geometry.faces
+                    if not verts or not faces:
+                        zero_vol.append(f"{e.is_a()}:{getattr(e,'Name',e.GlobalId)}(empty)")
+                        continue
+                    xs, ys, zs = verts[0::3], verts[1::3], verts[2::3]
+                    vol_box = (max(xs)-min(xs)) * (max(ys)-min(ys)) * (max(zs)-min(zs))
+                    if vol_box <= 1e-9:
+                        zero_vol.append(f"{e.is_a()}:{getattr(e,'Name',e.GlobalId)}(zero_volume)")
+                    else:
+                        ok_cnt += 1
+                except Exception as ge:
+                    zero_vol.append(f"{e.is_a()}:{getattr(e,'Name',e.GlobalId)}({type(ge).__name__})")
+            print(f'=== IFC GEOMETRY AUDIT ({ip.name}) === ok={ok_cnt}/{len(prods[:60])} issues={zero_vol[:15]}')
+    except Exception as ie:
+        print(f'=== IFC GEOMETRY AUDIT === skipped ({ie})')
 """
     try:
       res = await self.session.exec(
@@ -2414,6 +2448,43 @@ class ApexAgent:
     summary = await worker.execute_turn_loop(
         reserve_sec=verify_reserve, max_turns=WORKER_MAX_TURNS
     )
+
+    # Deliverable-Aware Adaptive Turn Extension: if a deep simulation task hit
+    # WORKER_MAX_TURNS with ZERO deliverables on disk yet still has ample token
+    # & time budget, grant a focused build-now extension rather than auditing
+    # empty disk (eliminates ERR_NO_SUBMISSION on complex physics tasks).
+    left_ext = self.session.time_left()
+    if (
+        not self.runtime.mcp
+        and worker.turns >= WORKER_MAX_TURNS
+        and not self.ledger.soft_exceeded()
+        and (left_ext is None or left_ext > verify_reserve + 600)
+        and not await self.runtime.has_deliverable_files()
+    ):
+      await self.session.log(
+          f"[apex-ple] deliverable-aware extension: 0 deliverables after"
+          f" {worker.turns} turns ({self.ledger.status_tag()}); granting +60"
+          " build-now turns"
+      )
+      worker.escalate_next = True
+      worker.messages.append({
+          "role": "user",
+          "content": (
+              "DEADLINE EXTENSION: You used your initial turn budget with ZERO"
+              " deliverable files written to disk yet. STOP exploratory"
+              " reading NOW. Within the next 15 turns, write your complete"
+              " physics solver + single atomic `build_deliverables.py`, execute"
+              " it to emit ALL required deliverables/archives at their exact"
+              " paths, verify them with Python, and deliver your final summary."
+          ),
+      })
+      ext_summary = await worker.execute_turn_loop(
+          reserve_sec=verify_reserve,
+          max_turns=60,
+          require_tool_action=True,
+      )
+      if ext_summary and not UNFINISHED_INTENT_RE.search(ext_summary):
+        summary = ext_summary
 
     # Independent Safety-Gate Verifier loop for substantive engineering tasks
     if ENABLE_VERIFIER and worker.turns >= VERIFIER_MIN_WORKER_TURNS:

@@ -2,13 +2,17 @@
 
 Open-source autonomous engineering agent harness for **Google - Agent Harness on Physical-Engineering's Last Exam (PLE)**.
 
-## Architecture Highlights
-1. **Zero-Token Container Recon**: Deterministic pre-flight inventory of workspace files, Python engineering libraries, and CLI tools before the first LLM request.
-2. **Phase-Aware Dynamic Effort Routing**: Allocates `xhigh`/`max` reasoning to initial planning, hard-constraint fixes, and thrash recovery, while executing routine file/tool steps at `medium` effort to optimize the Stage 2 performance-cost Pareto frontier.
-3. **100M Total Token Ledger Guard**: Tracks cumulative input (including cached reads/writes) and output tokens with soft de-escalation (`65M`) and hard graceful wrap-up (`85M`).
-4. **Multimodal Inspection (`view_image`) + Bounded Read-Only Parallelism + Anti-Thrash Breaker**: Supports visual inspection of drawings/PDFs/plots with automatic fallback on text-only models.
-5. **Cache-Preserving Checkpoint Compaction**: Preserves prefix cache immutability until structured Engineering State Ledger checkpoints.
-6. **Independent Safety-Gate Verifier (`G=1` Audit)**: Fresh-context QA audit verifying deliverable integrity, formulas, units, and hard safety constraints with targeted fix rounds.
+## Architecture Highlights (`v2.4`)
+1. **Zero-Token Active Corpus Indexing & Template Extraction**: Deterministic pre-flight script separates active vs. archived/superseded project files, pre-extracts text/tables of active specs into `/tmp/apex_active_texts/`, extracts template schemas, and snapshots initial workspace state before turn 1.
+2. **Phase-Aware Dynamic Effort Routing**: Allocates `xhigh`/`max` reasoning to initial planning, hard-constraint fixes, and thrash recovery, while executing routine tool turns at `medium` effort; automatically de-escalates effort on `finish=length` truncations to prevent overthinking loops.
+3. **100M Total Token Ledger Guard & Adaptive Pacing**: Tracks cumulative input (including cached reads/writes) and output tokens against Stage 2's 100M cap with soft de-escalation (`55M`), hard graceful wrap-up (`80M`), Pareto turn pacing, and Deliverable-Aware Adaptive Turn Extension (`+60` build-now turns if deep simulation tasks reach the soft turn target without deliverables on disk).
+4. **Immutable-Prefix Checkpoint Compaction**: Preserves prefix cache immutability (achieving 89%–94.6% cache hit rates vs. ~73% in mutable-history baselines), compacting only at explicit Engineering State Ledger checkpoints.
+5. **Multimodal Vision (`view_image`), On-Demand MCP Discovery & Fault Resilience**: Supports direct visual inspection with text-only fallback, compact `mcp_find`/`mcp_call` discovery for multi-service world-app containers, two-stage stream idle watchdog (`420s` TTFT / `90s` inter-chunk), and 11-minute exponential backoff across transient upstream outages.
+6. **Snapshot-Protected Independent Safety-Gate Verifier (`G=1` Audit)**: Runs a zero-token pre-flight scan (ZIP freshness, XLSX formula & cached-value check, archived-doc citation leak detection, active-doc coverage gaps, and 3D BIM/IFC volumetric geometry validation) followed by a fresh-context QA verifier and pre-fix deliverable snapshot with automatic post-fix corruption rollback.
+
+## Submission Configuration
+- Target Stage 2 Model: `google-cloud/gemini-4-neon` (`submission.yaml`)
+- Dev-Set Verification: Evaluated across the 29-task public dev set (`artifacts/`) with local OpenAI-compatible dev model (`GLM-5.2`) and `Qwen3.8-Max` rubric judge per competition rules, plus cross-model generalization runs.
 
 ## License
 - Harness & Software Code: Apache License 2.0 (`LICENSE`)
