@@ -1,0 +1,1 @@
+No extractable WebDAV credentials (process env not readable as non-root). The only path is the MCP `upload_file` with `content_base64`. I have the complete base64 from the three reads. I'll upload it as one continuous string, then immediately verify byte-fidelity by downloading and comparing the MD5 against the original — so any transcription error is caught.
