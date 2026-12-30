@@ -1,0 +1,120 @@
+{
+  "project": "Desert Sage Ranch Phase 3 (Job 2201-03)",
+  "applications": "IP-26-100288 / FM-26-100290 / TM-22-500041",
+  "review": "L-4 street-tree revision feasibility vs. landscape sheets & resubmittal tracker",
+  "anchor_date": "2026-10-31",
+  "rows": [
+    {
+      "id": "C-01",
+      "clause": "Title 30 sec. 30.64.030(k) / Shade Canopy Guidance CP-PW-GM-2025-04 sec.2",
+      "requirement": "Medium-canopy street trees at 1 per 20 lf of street frontage; fractional lengths rounded up; each frontage summed.",
+      "source": "CC_Shade_Canopy_Guidance.pdf sec.2; TM COA Cond. 25",
+      "applies": "208 trees required on 4,160 lf; 58 shown"
+    },
+    {
+      "id": "C-02",
+      "clause": "CC-PW 1st-round comment L-4 (10/09/2026)",
+      "requirement": "Revise street-frontage planting to meet 1 tree/20 lf; provide revised planting plan AND revised annual irrigation demand with resubmittal.",
+      "source": "CC-PW_1stReview_Comments_10092026.pdf",
+      "applies": "Binding General comment; status Open; owner B. Cortland; due 11/22/2026"
+    },
+    {
+      "id": "C-03",
+      "clause": "CC-PW comment L-1",
+      "requirement": "L-1 through L-4 sealed by LA of record at resubmittal (currently unsigned).",
+      "source": "CC-PW_1stReview_Comments_10092026.pdf",
+      "applies": "Bea Cortland, PLA NV LA #742"
+    },
+    {
+      "id": "C-04",
+      "clause": "CC-PW comment L-5",
+      "requirement": "Dimension planting setback from face of curb on each L-2 section; confirm no turf within 10 ft of street/curb.",
+      "source": "CC-PW_1stReview_Comments_10092026.pdf",
+      "applies": "Revised streetscape sections"
+    },
+    {
+      "id": "C-05",
+      "clause": "CC-PW comment L-6",
+      "requirement": "L-1 plant schedule quantities must match graphic count on L-2/L-3.",
+      "source": "CC-PW_1stReview_Comments_10092026.pdf",
+      "applies": "Schedule 58->208 street trees must equal plotted count"
+    },
+    {
+      "id": "C-06",
+      "clause": "TM-22-500041 Condition 14 (Comprehensive Planning)",
+      "requirement": "Any SIGNIFICANT change to approved plans, incl. landscape & streetscape treatments, is subject to design review as a PUBLIC HEARING before the TAB and Planning Commission PRIOR to staff-level action.",
+      "source": "TM-22-500041_Conditions_of_Approval_03142022.pdf Cond.14",
+      "applies": "58->208 trees is a material streetscape change -> gating determination required"
+    },
+    {
+      "id": "C-07",
+      "clause": "CC-PW Advisory A-3",
+      "requirement": "Revision that materially changes approved plan character may require additional process steps before plan approval; coordinate with Comprehensive Planning ahead of resubmittal.",
+      "source": "CC-PW_1stReview_Comments_10092026.pdf",
+      "applies": "Outstanding Items #9; target 11/10/2026"
+    },
+    {
+      "id": "C-08",
+      "clause": "TM COA Condition 28 / Shade Guidance sec.5",
+      "requirement": "Irrigation demand worksheet submitted with landscape plans; updated to reflect any palette revision prior to landscape approval; per-tree allowances added for canopy trees.",
+      "source": "TM COA Cond.28; Irrigation_Demand_Worksheet",
+      "applies": "Trees 74->224; demand 3.29->4.21 ac-ft/yr"
+    },
+    {
+      "id": "C-09",
+      "clause": "Title 30 sec. 30.64.030(j); TM COA Cond. 26",
+      "requirement": "No turf in streetscape/median/ROW or within 10 ft of street/curb; not waivable.",
+      "source": "TM COA Cond.26; L-sheets",
+      "applies": "Unchanged by L-4 (no turf in streetscape)"
+    },
+    {
+      "id": "C-10",
+      "clause": "L-1 General Note 12 (tree-in-easement prohibition) / TM COA Cond. 23 (dry-utility & joint-trench-easement coordination)",
+      "requirement": "No trees within any dedicated utility easement without written utility permission (L-1 Note 12; no TM condition addresses trees in easements); coordinate dry-utility composite & joint-trench easements of record (TM Cond. 23).",
+      "source": "DSR_Ph3_Landscape_L1-L4.pdf (L-1 Note 12); TM COA Cond.23",
+      "applies": "+150 trees increases easement-conflict verification (U-1/U-5)"
+    },
+    {
+      "id": "C-11",
+      "clause": "CC-PW Advisory A-6 / TM COA Cond. 9",
+      "requirement": "Current itemized Engineer's Estimate (bond basis) with resubmittal so surety can be confirmed; security posted before recordation.",
+      "source": "CC-PW_1stReview_Comments; TM COA Cond.9",
+      "applies": "+150 trees/emitters/root barriers -> revise & re-seal estimate ($5,357,000 basis)"
+    },
+    {
+      "id": "C-12",
+      "clause": "NRS 278.360",
+      "requirement": "Successive final map presented within 2 yrs after preceding map recorded; failure terminates proceedings.",
+      "source": "TM COA statutory notice; Ph1/2 map recorded 12/23/2024",
+      "applies": "Present-by ~12/23/2026; 5-day margin to 12/18 target"
+    },
+    {
+      "id": "C-13",
+      "clause": "Resubmittal tracker Milestones",
+      "requirement": "Internal target 11/22/2026 (all responses/sheets/redlines) for 1 wk QC+principal+transmittal; resubmit 11/30/2026.",
+      "source": "DSR_Ph3_Resubmittal_Tracker.xlsx",
+      "applies": "L-4 must clear 11/22 internal gate"
+    },
+    {
+      "id": "C-14",
+      "clause": "CC-PW resubmittal instructions",
+      "requirement": "Annotated matrix, red-lined set, clean revised sheets, revised/reissued supporting docs; binding comments not addressed are repeated in round 2; 2nd-round review ~20 business days.",
+      "source": "CC-PW_1stReview_Comments_10092026.pdf",
+      "applies": "L-4 is binding; unaddressed -> no PW recommendation of approval"
+    },
+    {
+      "id": "C-15",
+      "clause": "Budget B-04",
+      "requirement": "Ocotillo landscape resubmittal scope = L-1..L-4 revisions, compliance note, revised irrigation worksheet ($14,300).",
+      "source": "DSR_Ph3_Resubmittal_Tracker.xlsx",
+      "applies": "+150-tree rework exceeds minor mark-up scope -> fee review/amendment"
+    },
+    {
+      "id": "C-16",
+      "clause": "CC-PW comment L-2/L-3 (package dependency)",
+      "requirement": "Turf classification (Parcel A) & revised compliance note w/ counsel -- pending client; L-set cannot seal until resolved.",
+      "source": "CC-PW_1stReview_Comments; Outstanding #3,#4",
+      "applies": "Targets 11/07 & 11/13; L-4 independent but package coupled"
+    }
+  ]
+}

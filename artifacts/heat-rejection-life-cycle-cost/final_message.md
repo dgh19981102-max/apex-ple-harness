@@ -1,0 +1,1 @@
+The simulation basis is now clear. The tower outlet solves `Twb + approach + Trange = CWR`, and the control modulates AFR to the setpoint with free-convection/cycling regimes. I need the 3 chillers' CAPFT/EIRFT/EIRFPLR curves. Let me extract them.

@@ -12,7 +12,7 @@ Open-source autonomous engineering agent harness for **Google - Agent Harness on
 
 ## Submission Configuration
 - Target Stage 2 Model: `google-cloud/gemini-4-neon` (`submission.yaml`)
-- Dev-Set Verification: Evaluated across the 29-task public dev set (`artifacts/`) with local OpenAI-compatible dev model (`GLM-5.2`) and `Qwen3.8-Max` rubric judge per competition rules, plus cross-model generalization runs.
+- Dev-Set Verification: Evaluated across 26/29 public dev tasks (`artifacts/`, 25 usable; mean `0.2240` over evaluated tasks / `0.2008` over all 29) using a local OpenAI-compatible dev model (`GLM-5.2`) and `DeepSeek-V4.1-Flash-1017` rubric judge per competition rules (FAQ #771070), plus cross-model validation on `DeepSeek-V4-Pro-0813`.
 
 ## License
 - Harness & Software Code: Apache License 2.0 (`LICENSE`)

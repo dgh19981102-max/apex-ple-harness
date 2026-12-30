@@ -1,0 +1,255 @@
+{
+  "project": "CFDME-2025-041",
+  "deliverable": "E119 Companion Simulation Validation Memo (Phase 1 Report \u00a77 completion)",
+  "date": "2025-10-10",
+  "active_sources": [
+    "CFDME_Validation_Procedure_rev2.pdf (CFDME-QA-VAL-002)",
+    "RedButte_E119_test_report_20250924.pdf (RBFMT-25-0918)",
+    "Ironwood_certification_memo_20250929.pdf (IWFPE-CERT-25-0374)",
+    "E119_companion_sim_results.csv",
+    "burn_data_original_vs_revised.csv (Bianca Rennert, 10/09/2025)",
+    "CFDME_Modeling_Standards_Fire_rev4.pdf",
+    "CFDME-2025-041_SOW_signed_20251008.pdf",
+    "CFDME-2025-041_Phase1_report_revB.docx",
+    "CFDME-2025-041_scoping_memo_20251008.docx",
+    "CFDME-2025-041_peer_review_checklist.docx",
+    "OAS-WUI-01_revC.FCStd / OAS_wall_assembly_section.png"
+  ],
+  "atomic_constraints": [
+    {
+      "id": "C01",
+      "source": "Validation Procedure rev 2 \u00a73",
+      "clause": "Validation shall be reported as model error E = S \u2212 D with validation uncertainty u_val, never as yes/no"
+    },
+    {
+      "id": "C02",
+      "source": "Validation Procedure rev 2 \u00a73",
+      "clause": "S, D, E, and u_val shall be presented in a single line or table, in that order, with citation to test report and run identifier"
+    },
+    {
+      "id": "C03",
+      "source": "Validation Procedure rev 2 \u00a73",
+      "clause": "E carries a sign; positive E = simulation predicts more than test observed; sign retained through every comparison"
+    },
+    {
+      "id": "C04",
+      "source": "Validation Procedure rev 2 \u00a73",
+      "clause": "Descriptive words (matches, agrees, confirms, validated) are inadmissible substitutes for the numerical statement"
+    },
+    {
+      "id": "C05",
+      "source": "Validation Procedure rev 2 \u00a74",
+      "clause": "u_val = RSS(u_num, u_inp, u_exp); default u_num = \u00b14 min for conjugate thermal E119 class"
+    },
+    {
+      "id": "C06",
+      "source": "Validation Procedure rev 2 \u00a74",
+      "clause": "Default u_inp = \u00b16 min for conjugate thermal E119 class"
+    },
+    {
+      "id": "C07",
+      "source": "Validation Procedure rev 2 \u00a74",
+      "clause": "Default u_exp = \u00b15 min for calibrated Type-K TC class in E119 furnace work"
+    },
+    {
+      "id": "C08",
+      "source": "Validation Procedure rev 2 \u00a74",
+      "clause": "u_val = sqrt(4\u00b2+6\u00b2+5\u00b2) = sqrt(77) = \u00b18.77 min, reported to whole minutes as \u00b19 min"
+    },
+    {
+      "id": "C09",
+      "source": "Validation Procedure rev 2 \u00a75",
+      "clause": "Primary acceptance criterion: |E| \u2264 10% of D"
+    },
+    {
+      "id": "C10",
+      "source": "Validation Procedure rev 2 \u00a75",
+      "clause": "Secondary test: compare |E| to u_val; if |E| > u_val, discrepancy resolved as model error (actionable finding)"
+    },
+    {
+      "id": "C11",
+      "source": "Validation Procedure rev 2 \u00a75",
+      "clause": "Secondary test: compare sign of E to direction of physical expectation; sign preserved and discussed"
+    },
+    {
+      "id": "C12",
+      "source": "Validation Procedure rev 2 \u00a75",
+      "clause": "Deliverable with |E| > criterion or |E| > u_val shall not be released with unqualified validation claim"
+    },
+    {
+      "id": "C13",
+      "source": "Validation Procedure rev 2 \u00a76",
+      "clause": "D shall be taken from certified third-party test report of record"
+    },
+    {
+      "id": "C14",
+      "source": "Validation Procedure rev 2 \u00a76",
+      "clause": "Client-amended values may not be substituted for D absent reissued lab report + calibration certificate + explicit supersession statement"
+    },
+    {
+      "id": "C15",
+      "source": "Validation Procedure rev 2 \u00a76",
+      "clause": "Three required forms of documentation to substitute revised D: (1) reissued report bearing same number with amendment sequence, signed by lab authorized signatory, stating reason; (2) calibration certificate covering instrument at issue with date and calibration-authority reference; (3) explicit statement in reissued report that revised value supersedes original"
+    },
+    {
+      "id": "C16",
+      "source": "Validation Procedure rev 2 \u00a77",
+      "clause": "E119 endurance is comparative assembly rating, not wildfire survival prediction; validation against E119 validates model against E119 only"
+    },
+    {
+      "id": "C17",
+      "source": "Validation Procedure rev 2 \u00a77",
+      "clause": "Reports using E119 data to validate shall state what E119 validates, what it does not, and what additional evidence closes the gap"
+    },
+    {
+      "id": "C18",
+      "source": "Validation Procedure rev 2 \u00a77",
+      "clause": "Marketing/commercial statements translating E119 rating into wildfire performance figure are outside firm stamp and shall not appear in firm deliverables"
+    },
+    {
+      "id": "C19",
+      "source": "Validation Procedure rev 2 \u00a79",
+      "clause": "Stamp block shall read: CFD thermal analysis only. Fire-resistance rating certified separately by others."
+    },
+    {
+      "id": "C20",
+      "source": "Red Butte RBFMT-25-0918 \u00a71",
+      "clause": "Average unexposed-face criterion: nine-TC mean rise \u2264 139 \u00b0C above initial ambient at any point in test"
+    },
+    {
+      "id": "C21",
+      "source": "Red Butte RBFMT-25-0918 \u00a71",
+      "clause": "Single-point criterion: rise at any single TC \u2264 181 \u00b0C above initial ambient at any point in test"
+    },
+    {
+      "id": "C22",
+      "source": "Red Butte RBFMT-25-0918 \u00a71",
+      "clause": "Earlier of two thermal-transmission criteria governs reported fire endurance"
+    },
+    {
+      "id": "C23",
+      "source": "Red Butte RBFMT-25-0918 \u00a75.1",
+      "clause": "Nine-TC mean rise reached 139 \u00b0C at 163 min after test start"
+    },
+    {
+      "id": "C24",
+      "source": "Red Butte RBFMT-25-0918 \u00a75.2",
+      "clause": "Maximum single-point rise reached 181 \u00b0C at 118 min at TC-6 (over tie course); TC-6 rise = 181 \u00b0C, nine-TC mean rise \u2248 96 \u00b0C at that moment"
+    },
+    {
+      "id": "C25",
+      "source": "Red Butte RBFMT-25-0918 \u00a75.3/\u00a76",
+      "clause": "Reported endurance D = 118 min, governed by single-point criterion at TC-6"
+    },
+    {
+      "id": "C26",
+      "source": "Red Butte RBFMT-25-0918 \u00a73.4",
+      "clause": "Initial ambient (avg TC-A1, TC-A2 at t=0) = 21.0 \u00b0C"
+    },
+    {
+      "id": "C27",
+      "source": "Red Butte RBFMT-25-0918 \u00a72",
+      "clause": "Specimen: 3.05 m \u00d7 3.05 m, double-wythe, each leaf 50 mm siliceous, cavity 205 mm open air, overall 305 mm, 9-ga (3.8 mm) galv truss ties 600 mm o.c., 25 mm embedment"
+    },
+    {
+      "id": "C28",
+      "source": "Ironwood IWFPE-CERT-25-0374 \u00a71.2",
+      "clause": "Certified geometry: leaf 50 mm, cavity 205 mm open air, overall 305 mm, siliceous, galv steel truss ties 9-ga 3.8 mm, 600 mm o.c., 25 mm embedment; any deviation places assembly outside scope"
+    },
+    {
+      "id": "C29",
+      "source": "Ironwood IWFPE-CERT-25-0374 \u00a72/\u00a73",
+      "clause": "Certified rating = 1-hour (60 min); measured 118 min exceeds 60 min, falls short of 2-hour (120 min) by 2 min"
+    },
+    {
+      "id": "C30",
+      "source": "Ironwood IWFPE-CERT-25-0374 \u00a74",
+      "clause": "Any change to certified rating requires reissued test report from lab of record + new Ironwood certification; no other party may certify or restate this rating"
+    },
+    {
+      "id": "C31",
+      "source": "Ironwood IWFPE-CERT-25-0374 \u00a75.2",
+      "clause": "E119 exposure is standardized post-flashover compartment-fire curve; not representative of WUI wildfire; certification is not a wildfire-performance statement"
+    },
+    {
+      "id": "C32",
+      "source": "Ironwood IWFPE-CERT-25-0374 seal",
+      "clause": "Certifying PE: Marla Kettering, PE, AZ PE #45106, Ironwood Fire Protection Engineering"
+    },
+    {
+      "id": "C33",
+      "source": "E119_companion_sim_results.csv header",
+      "clause": "Companion simulation built on OAS-WUI-01_revC assembly; T_unexposed_avg_C = nine-TC average analog; T_unexposed_max_C = single-point analog over tie course; initial T = 21.0 \u00b0C"
+    },
+    {
+      "id": "C34",
+      "source": "burn_data_original_vs_revised.csv",
+      "clause": "Bianca Rennert (VP Product Marketing) amended single-point endurance from 118 min to 129 min via post-test TC-6 calibration correction; no reissued lab report, no calibration certificate, no explicit supersession statement attached"
+    },
+    {
+      "id": "C35",
+      "source": "Modeling Standards Fire rev 4 \u00a76",
+      "clause": "Cavity-wall assemblies under design fire shall use multi-region CHT: outer leaf solid, cavity fluid with fvDOM, inner leaf solid, each tie separate solid region; no smeared conductivity"
+    },
+    {
+      "id": "C36",
+      "source": "Modeling Standards Fire rev 4 \u00a76",
+      "clause": "Refinement zones at every tie-concrete interface at least 4\u00d7 finer than bulk leaf mesh; failure to refine underpredicts single-point rise and overpredicts endurance"
+    },
+    {
+      "id": "C37",
+      "source": "Modeling Standards Fire rev 4 \u00a73.5",
+      "clause": "Solid-region properties (k, rho, cp) shall be temperature-dependent; constant-property shortcuts not permitted"
+    },
+    {
+      "id": "C38",
+      "source": "Modeling Standards Fire rev 4 \u00a77",
+      "clause": "Validated status attaches to case within envelope, not to directory; reuse across regimes requires re-validation"
+    },
+    {
+      "id": "C39",
+      "source": "SOW CFDME-2025-041-SOW-01 \u00a72",
+      "clause": "Assembly = OAS-WUI-01_revC as transmitted by Client on Effective Date 10/08/2025"
+    },
+    {
+      "id": "C40",
+      "source": "SOW CFDME-2025-041-SOW-01 \u00a77",
+      "clause": "ASTM E119 endurance is comparative assembly rating, not wildfire survival; not interchangeable"
+    },
+    {
+      "id": "C41",
+      "source": "SOW CFDME-2025-041-SOW-01 \u00a75",
+      "clause": "Phase 1 delivery 11/07/2025; confirmatory E119 test window at Red Butte 10/27/2025"
+    },
+    {
+      "id": "C42",
+      "source": "Phase 1 Report rev B \u00a77 stub",
+      "clause": "Section 7 states companion simulation predicts S = 131 min for ASTM E119 exposure; validation memo forthcoming"
+    },
+    {
+      "id": "C43",
+      "source": "Phase 1 Report rev B \u00a73.4-3.5",
+      "clause": "Wall assembly geometry of record OAS-WUI-01_revC: 50/205/50 mm, siliceous, 9-ga 3.8 mm galv truss ties 600 mm o.c., 25 mm embedment; drawing identifier OAS-WA-305mm-DW = same physical assembly"
+    },
+    {
+      "id": "C44",
+      "source": "Peer Review Checklist item 6",
+      "clause": "Validation reported as E \u00b1 u_val against acceptance criterion, NOT yes/no, per Validation Procedure rev 2 \u00a73-\u00a75; status OPEN, draft memo required before sign-off"
+    },
+    {
+      "id": "C45",
+      "source": "Peer Review Checklist items 2,3,4,5,7,9,10",
+      "clause": "Items 2 (regime), 3 (solver), 4 (resolution basis), 5 (through-wall CHT), 7 (geometry revision tag), 9 (units cross-check), 10 (sign-off) remain OPEN"
+    },
+    {
+      "id": "C46",
+      "source": "OAS-WUI-01_revC.FCStd metadata",
+      "clause": "revC FreeCAD document: geometry of record for CFDME-2025-041, created 2025-10-08"
+    },
+    {
+      "id": "C47",
+      "source": "OAS-WUI-01_revD.FCStd metadata",
+      "clause": "revD adds 610 mm hollow parapet above revC main wall (total height 3355 mm, 50 mm coping, 25 mm drip); does not alter through-wall cross-section geometry"
+    }
+  ]
+}
